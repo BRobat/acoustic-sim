@@ -1,0 +1,52 @@
+using System.Text.Json.Serialization;
+using Acoustics.Api.Options;
+using Acoustics.Infrastructure;
+using Acoustics.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ───────── Phase 1: register services ─────────
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter())); // enums as "Geometric", not 0
+
+builder.Services.AddAppOptions(builder.Configuration);
+builder.Services.AddInfrastructure();
+
+var app = builder.Build();
+
+// ───────── Startup checks ─────────
+var limits = app.Services.GetRequiredService<IOptions<LimitsOptions>>().Value;
+if (!limits.Enabled && !app.Environment.IsDevelopment())
+{
+    app.Logger.LogWarning(
+        "Limits are DISABLED in environment {Environment}. This should only happen in Development.",
+        app.Environment.EnvironmentName);
+}
+
+if (app.Environment.IsDevelopment())
+{
+    // Development only: bring the schema up to date. Production runs migrations as a deploy step.
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AcousticsDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+// ───────── Phase 2: request pipeline ─────────
+app.UseExceptionHandler();   // unhandled exceptions → ProblemDetails JSON
+app.UseStatusCodePages();    // empty 4xx/5xx responses → ProblemDetails JSON
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();        // /openapi/v1.json
+}
+
+app.MapHealthChecks("/healthz");
+
+app.Run();
+
+// Lets the test project reference Program in WebApplicationFactory<Program>.
+public partial class Program;

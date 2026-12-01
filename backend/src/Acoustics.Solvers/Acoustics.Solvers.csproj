@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Acoustics.Domain\Acoustics.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

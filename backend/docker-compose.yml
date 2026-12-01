@@ -1,0 +1,21 @@
+# Local development services. Start Postgres with: docker compose up -d postgres
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: acoustics
+      POSTGRES_USER: acoustics
+      # Local-only: no password. The port is bound to 127.0.0.1, so nothing outside this machine can connect.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:5433:5432"   # host 5433: avoids clashing with a locally installed Postgres on 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U acoustics -d acoustics"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:
