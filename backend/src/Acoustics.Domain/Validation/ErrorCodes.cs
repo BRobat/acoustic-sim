@@ -1,0 +1,30 @@
+namespace Acoustics.Domain.Validation;
+
+/// <summary>The stable error codes from spec §4. The frontend switches on these strings.</summary>
+public static class ErrorCodes
+{
+    public const string UnsupportedSchemaVersion = "geometry.unsupported_schema_version";
+    public const string DuplicateId = "geometry.duplicate_id";
+    public const string InvalidSnapStep = "geometry.invalid_snap_step";
+    public const string TooFewVertices = "geometry.too_few_vertices";
+    public const string WallCountMismatch = "geometry.wall_count_mismatch";
+    public const string NotRectilinear = "geometry.not_rectilinear";
+    public const string WallTooShort = "geometry.wall_too_short";
+    public const string OffGrid = "geometry.off_grid";
+    public const string SelfIntersection = "geometry.self_intersection";
+    public const string Orientation = "geometry.orientation";
+    public const string HeightOutOfRange = "geometry.height_out_of_range";
+    public const string TooLarge = "geometry.too_large";
+    public const string PanelsNotSupported = "geometry.panels_not_supported";
+
+    public const string OutsideRoom = "placement.outside_room";
+    public const string TooCloseToSurface = "placement.too_close_to_surface";
+
+    public const string InvalidSourceLevel = "source.invalid_level";
+
+    public const string MaterialNotFound = "material.not_found";
+    public const string MaterialOutOfRange = "material.out_of_range";
+
+    public const string EnvironmentOutOfRange = "environment.out_of_range";
+    public const string HeatmapOutOfRange = "heatmap.out_of_range";
+}
