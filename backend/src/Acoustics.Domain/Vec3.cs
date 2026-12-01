@@ -14,11 +14,11 @@ public readonly record struct Vec3(double X, double Y, double Z)
 
     public double Dot(Vec3 o) => X * o.X + Y * o.Y + Z * o.Z;
     public Vec3 Cross(Vec3 o) => new(Y * o.Z - Z * o.Y, Z * o.X - X * o.Z, X * o.Y - Y * o.X);
-    public double Length => Math.Sqrt(Dot(this));
+    public double Length() => Math.Sqrt(Dot(this)); // a method, not a property, so it is not serialized into the JSON
 
     public Vec3 Normalized()
     {
-        var len = Length;
+        var len = Length();
         return len > 0 ? this * (1 / len) : this;
     }
 }

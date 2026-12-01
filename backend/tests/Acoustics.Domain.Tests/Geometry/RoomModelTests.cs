@@ -35,7 +35,7 @@ public sealed class RoomModelTests
             var mid = (wall.Polygon[0] + wall.Polygon[1]) * 0.5;
             var probe = mid + wall.Normal * 0.05;
             Assert.True(PolygonMath.Contains(g.Vertices, probe.X, probe.Z), $"{wall.Id} normal points outwards");
-            Assert.Equal(1, wall.Normal.Length, 9);
+            Assert.Equal(1, wall.Normal.Length(), 9);
         }
 
         Assert.Equal(new Vec3(0, 1, 0), room.Surfaces.Single(s => s.Kind == SurfaceKind.Floor).Normal);

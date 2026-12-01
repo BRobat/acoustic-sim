@@ -1,0 +1,59 @@
+using System.Text.Json.Nodes;
+using Acoustics.Infrastructure.Persistence;
+
+namespace Acoustics.Api.Tests.Infrastructure;
+
+/// <summary>Request bodies written as raw JSON, exactly as the frontend would send them.</summary>
+public static class TestData
+{
+    public static readonly string Concrete = BuiltInMaterials.ConcretePainted.ToString();
+    public static readonly string Carpet = BuiltInMaterials.CarpetOnConcrete.ToString();
+    public static readonly string Tile = BuiltInMaterials.AcousticTile.ToString();
+
+    /// <summary>The spec §3.2 example room (6 × 4 × 3 m) using built-in materials.</summary>
+    public static JsonObject Geometry(double width = 6, string? wallMaterial = null)
+    {
+        var wall = wallMaterial ?? Concrete;
+        return new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["height"] = 3.0,
+            ["snapStep"] = 0.1,
+            ["vertices"] = new JsonArray(
+                Vertex("v-1", 0, 0), Vertex("v-2", width, 0), Vertex("v-3", width, 4), Vertex("v-4", 0, 4)),
+            ["walls"] = new JsonArray(Wall("w-1", wall), Wall("w-2", wall), Wall("w-3", wall), Wall("w-4", wall)),
+            ["floor"] = new JsonObject { ["id"] = "floor", ["materialId"] = Carpet },
+            ["ceiling"] = new JsonObject { ["id"] = "ceiling", ["materialId"] = Tile },
+            ["panels"] = new JsonArray(),
+            ["sources"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "s-1", ["name"] = "Speaker L",
+                ["position"] = new JsonObject { ["x"] = 1.0, ["y"] = 1.5, ["z"] = 1.0 },
+                ["pattern"] = "Cardioid", ["yawDeg"] = 45, ["pitchDeg"] = 0,
+                ["level"] = new JsonObject { ["overallDb"] = 90, ["spectrum"] = "Pink", ["bandsDb"] = null },
+            }),
+            ["receivers"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "r-1", ["name"] = "Seat A",
+                ["position"] = new JsonObject { ["x"] = 4.0, ["y"] = 1.2, ["z"] = 2.5 },
+            }),
+            ["environment"] = new JsonObject
+            {
+                ["temperatureC"] = 20, ["humidityPct"] = 50,
+                ["backgroundNoiseDb"] = new JsonArray(40, 35, 30, 25, 20, 18),
+            },
+            ["heatmap"] = new JsonObject { ["heightM"] = 1.2, ["spacingM"] = 0.25 },
+        };
+    }
+
+    public static JsonObject Material(string name = "My foam", double alpha = 0.5, double scattering = 0.2) => new()
+    {
+        ["name"] = name,
+        ["category"] = "Absorber",
+        ["absorption"] = new JsonArray(alpha, alpha, alpha, alpha, alpha, alpha),
+        ["scattering"] = scattering,
+    };
+
+    private static JsonObject Vertex(string id, double x, double z) => new() { ["id"] = id, ["x"] = x, ["z"] = z };
+    private static JsonObject Wall(string id, string material) => new() { ["id"] = id, ["materialId"] = material };
+}

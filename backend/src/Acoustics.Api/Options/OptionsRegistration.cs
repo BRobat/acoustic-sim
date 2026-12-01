@@ -12,6 +12,7 @@ public static class OptionsRegistration
         services.AddValidatedOptions<WorkerOptions>(config, WorkerOptions.Section);
         services.AddValidatedOptions<BlobOptions>(config, BlobOptions.Section);
         services.AddValidatedOptions<AnimationOptions>(config, AnimationOptions.Section);
+        services.AddValidatedOptions<GeometryOptions>(config, GeometryOptions.Section);
         return services;
     }
 

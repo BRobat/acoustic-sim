@@ -35,3 +35,6 @@ public sealed class LimitExceededException(LimitKind kind, string code, string m
     public LimitKind Kind { get; } = kind;
     public string Code { get; } = code;
 }
+
+/// <summary>The request conflicts with the current state, e.g. saving on top of an outdated version. Maps to 409.</summary>
+public sealed class ConflictException(string message) : Exception(message);
