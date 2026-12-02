@@ -30,14 +30,32 @@ internal static class SolverThreads
             }
         }
 
-        // One core stays free for the API, which runs in the same process.
-        var threads = Enumerable.Range(0, Math.Clamp(Environment.ProcessorCount - 1, 1, Math.Max(1, count)))
-            .Select(_ => new Thread(Work) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "solver" })
+        Start(Count(count), Work);
+        if (error is not null) ExceptionDispatchInfo.Throw(error); // keeps the original stack trace
+        ct.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>Threads to use for this many pieces of work. One core stays free for the API, which runs in the same process.</summary>
+    public static int Count(int work) => Math.Clamp(Environment.ProcessorCount - 1, 1, Math.Max(1, work));
+
+    /// <summary>Runs the same body on several threads at once and waits for all of them. Throws the first exception.</summary>
+    public static void Run(int threads, Action body)
+    {
+        Exception? error = null;
+        Start(threads, () =>
+        {
+            try { body(); }
+            catch (Exception e) { Interlocked.CompareExchange(ref error, e, null); }
+        });
+        if (error is not null) ExceptionDispatchInfo.Throw(error);
+    }
+
+    private static void Start(int count, ThreadStart work)
+    {
+        var threads = Enumerable.Range(0, count)
+            .Select(_ => new Thread(work) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "solver" })
             .ToList();
         threads.ForEach(t => t.Start());
         threads.ForEach(t => t.Join());
-
-        if (error is not null) ExceptionDispatchInfo.Throw(error); // keeps the original stack trace
-        ct.ThrowIfCancellationRequested();
     }
 }

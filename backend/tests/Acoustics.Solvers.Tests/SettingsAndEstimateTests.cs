@@ -92,7 +92,7 @@ public sealed class CostEstimatorTests
 
         Assert.Equal(grid.Cells, cost.Cells);
         Assert.Equal(975, cost.ValidUpToHz, 6);
-        Assert.Equal((long)Math.Ceiling(s.IrLengthS / grid.Dt), cost.Steps);
+        Assert.InRange(cost.Steps * grid.Dt, s.IrLengthS + 0.08, s.IrLengthS + 0.1);
         Assert.True(cost.EstSeconds > 0);
     }
 }

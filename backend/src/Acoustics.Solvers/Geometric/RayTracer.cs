@@ -2,6 +2,7 @@ using System.Numerics;
 using Acoustics.Domain;
 using Acoustics.Domain.Geometry;
 using Acoustics.Domain.Physics;
+using Acoustics.Solvers.Metrics;
 
 namespace Acoustics.Solvers.Geometric;
 

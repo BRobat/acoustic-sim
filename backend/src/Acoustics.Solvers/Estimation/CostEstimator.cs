@@ -1,12 +1,13 @@
 using Acoustics.Domain.Geometry;
 using Acoustics.Domain.Physics;
 using Acoustics.Domain.Simulation;
+using Acoustics.Solvers.Wave;
 
 namespace Acoustics.Solvers.Estimation;
 
 /// <summary>
 /// How fast this machine is (spec §7.6). One shared instance: it starts with typical values, and the worker replaces
-/// the ray speed with a measured one at start-up. The FDTD speed stays a typical value until milestone H.
+/// them with measured ones at start-up.
 /// </summary>
 public sealed class SolverThroughput
 {
@@ -49,7 +50,9 @@ public static class CostEstimator
     public static WaveCost Wave(RoomGeometry g, SimulationSettings s, SolverThroughput throughput)
     {
         var grid = FdtdGrid.For(g, s.FdtdGridMaxHz);
-        long steps = (long)Math.Ceiling(s.IrLengthS / grid.Dt);
+        // The simulation runs a little longer than the IR, so the band filters see its end completely.
+        var pulse = new Pulse(grid, s.FdtdGridMaxHz, Air.SpeedOfSound(g.Environment.TemperatureC));
+        long steps = (long)Math.Ceiling((s.IrLengthS + BandRecorder.ExtraSeconds(pulse)) / grid.Dt);
         int sources = Math.Max(1, g.Sources.Count); // one FDTD run per source
         double seconds = (double)grid.Cells * steps * sources / throughput.CellUpdatesPerSecond;
         return new WaveCost(grid.Dx, grid.Cells, grid.Cells * BytesPerCell / 1e6, steps, seconds, grid.ValidUpToHz(s.FdtdGridMaxHz));

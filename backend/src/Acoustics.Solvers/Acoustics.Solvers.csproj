@@ -4,6 +4,11 @@
     <ProjectReference Include="..\Acoustics.Domain\Acoustics.Domain.csproj" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- The solvers' inner loops are many times slower without optimization, so use it in Debug builds too. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Acoustics.Solvers.Tests" />
   </ItemGroup>

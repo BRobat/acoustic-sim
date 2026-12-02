@@ -10,7 +10,7 @@ using Acoustics.Solvers.Metrics;
 namespace Acoustics.Solvers.Fake;
 
 /// <summary>
-/// PLACEHOLDER until the real solvers (milestones G and H). Produces results with exactly the real shapes
+/// FOR TESTS ONLY (the API's integration tests need a solver that finishes at once). Produces results with the real shapes
 /// (metadata, blob names, dtypes, sizes) from the classic diffuse-field model, so the pipeline and the frontend
 /// can be built against it:
 /// <list type="bullet">

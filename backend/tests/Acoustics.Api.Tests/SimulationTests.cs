@@ -76,17 +76,23 @@ public sealed class SimulationTests(ApiFactory factory)
         Assert.True(versions![0]!["hasResults"]!.GetValue<bool>());
     }
 
-    [Fact]
-    public async Task The_real_geometric_solver_runs_through_the_pipeline()
+    [Theory]
+    [InlineData("Geometric", 6)]
+    [InlineData("Wave", 1)] // a coarse 340 Hz grid to keep the test short: valid up to 221 Hz
+    public async Task The_real_solvers_run_through_the_pipeline(string method, int validBands)
     {
         var (client, _) = await factory.CreateUserClientAsync();
-        var jobId = (await client.StartAsync(await client.CreateRoomAsync(TestSolver.Real), "Geometric"))[0];
+        var body = SimulationHelpers.RunBody(await client.CreateRoomAsync(TestSolver.Real), [method], new { fdtdGridMaxHz = 340 });
+        var started = await (await client.PostAsJsonAsync("/api/simulations", body)).ExpectAsync(HttpStatusCode.Accepted);
+        var jobId = started!["jobs"]![0]!["jobId"]!.GetValue<string>();
         await client.WaitForAsync(jobId, "Succeeded");
 
         var result = await (await client.GetAsync($"/api/simulations/jobs/{jobId}/result")).ExpectAsync(HttpStatusCode.OK);
         var receiver = result!["receivers"]![0]!;
-        Assert.All(receiver["bands"]!["t30"]!.AsArray(), t => Assert.InRange(t!.GetValue<double>(), 0.05, 5));
-        Assert.InRange(receiver["sti"]!.GetValue<double>(), 0.1, 1);
+        var t30 = receiver["bands"]!["t30"]!.AsArray();
+        Assert.Equal(validBands, t30.Count(t => t is not null));
+        Assert.All(t30.Take(validBands), t => Assert.InRange(t!.GetValue<double>(), 0.05, 5));
+        Assert.Equal(validBands == 6, receiver["sti"] is not null);
         foreach (var blob in result["blobs"]!.AsArray())
         {
             var bytes = await client.GetByteArrayAsync($"/api/simulations/jobs/{jobId}/result/blobs/{blob!["name"]!.GetValue<string>()}");

@@ -13,8 +13,8 @@ using Acoustics.Infrastructure.Blobs;
 using Acoustics.Infrastructure.Persistence;
 using Acoustics.Solvers;
 using Acoustics.Solvers.Estimation;
-using Acoustics.Solvers.Fake;
 using Acoustics.Solvers.Geometric;
+using Acoustics.Solvers.Wave;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -54,9 +54,9 @@ builder.Services.AddSingleton<IJobNotifier, SignalRJobNotifier>();
 builder.Services.AddScoped<JobRunner>();
 builder.Services.AddHostedService<SimulationWorker>();
 builder.Services.AddHostedService<ResultCleanupService>();
-// One solver per method, looked up by key. Wave is a PLACEHOLDER until milestone H.
+// One solver per method, looked up by key.
 builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Geometric, new GeometricSolver());
-builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Wave, new FakeSolver(SimulationMethod.Wave, TimeSpan.FromSeconds(5)));
+builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Wave, new WaveSolver());
 
 builder.Services.AddSignalR().AddJsonProtocol(o =>
     o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter())); // "Running", not 1

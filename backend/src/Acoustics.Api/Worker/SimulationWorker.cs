@@ -4,6 +4,7 @@ using Acoustics.Domain;
 using Acoustics.Infrastructure.Jobs;
 using Acoustics.Solvers.Estimation;
 using Acoustics.Solvers.Geometric;
+using Acoustics.Solvers.Wave;
 using Microsoft.Extensions.Options;
 
 namespace Acoustics.Api.Worker;
@@ -38,15 +39,20 @@ public sealed class SimulationWorker(
         await Task.WhenAll(loops);
     }
 
-    /// <summary>Takes about a second, before the first job, so a running simulation can't distort it.</summary>
+    /// <summary>Takes about two seconds, before the first job, so a running simulation can't distort it.</summary>
     private async Task MeasureSpeedAsync(CancellationToken stoppingToken)
     {
         try
         {
-            throughput.RayReflectionsPerSecond = await Task.Factory.StartNew(
-                () => RayBenchmark.ReflectionsPerSecond(stoppingToken),
+            await Task.Factory.StartNew(
+                () =>
+                {
+                    throughput.RayReflectionsPerSecond = RayBenchmark.ReflectionsPerSecond(stoppingToken);
+                    throughput.CellUpdatesPerSecond = FdtdBenchmark.CellUpdatesPerSecond(stoppingToken);
+                },
                 stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            log.LogInformation("Ray tracing speed: {Millions:0} M reflections/s", throughput.RayReflectionsPerSecond / 1e6);
+            log.LogInformation("Solver speed: {Reflections:0} M ray reflections/s, {Cells:0} M FDTD cell updates/s",
+                throughput.RayReflectionsPerSecond / 1e6, throughput.CellUpdatesPerSecond / 1e6);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

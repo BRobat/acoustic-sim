@@ -1,39 +1,9 @@
 using System.Numerics;
 using Acoustics.Domain;
 using Acoustics.Domain.Geometry;
+using Acoustics.Solvers.Metrics;
 
 namespace Acoustics.Solvers.Geometric;
-
-/// <summary>
-/// Band echograms of many detectors, shared by all threads. One buffer per thread would need tens of GB for a large
-/// heatmap, so deposits take a lock chosen by detector index instead; two threads rarely want the same one.
-/// </summary>
-internal sealed class EchogramBuffer
-{
-    private readonly float[][] _data; // [detector][band · bins + bin]
-    private readonly Lock[] _locks = Enumerable.Range(0, 256).Select(_ => new Lock()).ToArray();
-
-    public int Bins { get; }
-    public double BinSeconds { get; }
-
-    public EchogramBuffer(int detectors, int bins, double binSeconds)
-    {
-        (Bins, BinSeconds) = (bins, binSeconds);
-        _data = new float[detectors][];
-        for (int i = 0; i < detectors; i++) _data[i] = new float[Bands.Count * bins];
-    }
-
-    public float[] this[int detector] => _data[detector];
-
-    public void Add(int detector, double seconds, ReadOnlySpan<float> energy, float factor)
-    {
-        int bin = (int)(seconds / BinSeconds);
-        if (bin >= Bins) return;
-        var data = _data[detector];
-        lock (_locks[detector & 255])
-            for (int b = 0; b < Bands.Count; b++) data[b * Bins + bin] += energy[b] * factor;
-    }
-}
 
 /// <summary>
 /// A sphere that counts ray energy. <see cref="InverseVolume"/> uses only the part of the sphere inside the room.
@@ -100,25 +70,18 @@ internal sealed class CellDetectors
     private readonly float _x0, _z0, _spacing, _yMin, _yMax;
 
     /// <summary>Positions of the cells inside the room, with their index in the full grid.</summary>
-    public IReadOnlyList<(int Cell, Vec3 Position)> Cells { get; }
+    public List<(int Cell, Vec3 Position)> Cells { get; }
 
     public CellDetectors(RoomGeometry g, HeatmapGrid grid, double height)
     {
         _grid = grid;
         _index = new int[checked((int)grid.Cells)];
         Array.Fill(_index, -1);
-        var cells = new List<(int, Vec3)>();
-        for (int k = 0; k < grid.Nz; k++)
-            for (int i = 0; i < grid.Nx; i++)
-            {
-                if (!PolygonMath.Contains(g.Vertices, grid.X(i), grid.Z(k))) continue;
-                _index[k * grid.Nx + i] = cells.Count;
-                cells.Add((k * grid.Nx + i, new Vec3(grid.X(i), height, grid.Z(k))));
-            }
-        Cells = cells;
+        Cells = ResultBuilder.CellsInside(g, grid, height);
+        for (int i = 0; i < Cells.Count; i++) _index[Cells[i].Cell] = i;
 
         double radius = Math.Min(grid.SpacingM / 2, MaxRadius);
-        _detectors = cells.Select(c => Detector.Create(g, c.Item2, radius)).ToArray();
+        _detectors = Cells.Select(c => Detector.Create(g, c.Position, radius)).ToArray();
         (_yMin, _yMax) = ((float)(height - radius), (float)(height + radius));
         _spacing = (float)grid.SpacingM;
         (_x0, _z0) = ((float)(grid.OriginX - grid.SpacingM / 2), (float)(grid.OriginZ - grid.SpacingM / 2));

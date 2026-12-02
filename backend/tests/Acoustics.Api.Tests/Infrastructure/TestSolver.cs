@@ -2,12 +2,13 @@ using Acoustics.Domain;
 using Acoustics.Solvers;
 using Acoustics.Solvers.Fake;
 using Acoustics.Solvers.Geometric;
+using Acoustics.Solvers.Wave;
 
 namespace Acoustics.Api.Tests.Infrastructure;
 
 /// <summary>
 /// The fake solver with zero delay, plus switches chosen by the source's name:
-/// "real" runs the real geometric solver; "block" keeps running (reporting progress) until cancelled; "explode" throws.
+/// "real" runs the real solver; "block" keeps running (reporting progress) until cancelled; "explode" throws.
 /// </summary>
 public sealed class TestSolver(SimulationMethod method) : ISolver
 {
@@ -35,7 +36,7 @@ public sealed class TestSolver(SimulationMethod method) : ISolver
             throw new TimeoutException("Blocking test job was never cancelled");
         }
 
-        if (names.Contains(Real)) return new GeometricSolver().Run(input, progress, ct);
+        if (names.Contains(Real)) return (method == SimulationMethod.Wave ? (ISolver)new WaveSolver() : new GeometricSolver()).Run(input, progress, ct);
 
         return _inner.Run(input, progress, ct);
     }
