@@ -250,7 +250,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
         var h = g.Heatmap;
         if (!(h.HeightM > 0 && h.HeightM < g.Height))
             errors.Add(new(ErrorCodes.HeatmapOutOfRange, "Heatmap height must be between the floor and the ceiling"));
-        if (!(h.SpacingM >= MinHeatmapSpacing && h.SpacingM <= MaxHeatmapSpacing))
+        if (h.SpacingM is { } spacing && !(spacing >= MinHeatmapSpacing && spacing <= MaxHeatmapSpacing))
             errors.Add(new(ErrorCodes.HeatmapOutOfRange, $"Heatmap spacing must be between {MinHeatmapSpacing} and {MaxHeatmapSpacing} m"));
     }
 }

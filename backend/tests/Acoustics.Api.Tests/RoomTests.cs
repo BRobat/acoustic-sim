@@ -179,4 +179,14 @@ public sealed class RoomTests(ApiFactory factory)
 
         await (await alice.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task Heatmap_spacing_is_optional_in_the_geometry()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var geometry = TestData.Geometry();
+        geometry["heatmap"]!.AsObject().Remove("spacingM");
+
+        await (await client.PostAsJsonAsync("/api/rooms", new { name = "No spacing", geometry })).ExpectAsync(HttpStatusCode.Created);
+    }
 }

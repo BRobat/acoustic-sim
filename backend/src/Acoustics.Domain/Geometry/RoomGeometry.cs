@@ -47,5 +47,9 @@ public sealed record Receiver(string Id, string Name, Vec3 Position);
 /// <summary>Air conditions. <c>BackgroundNoiseDb</c> is Lp per band, dB re 20 µPa.</summary>
 public sealed record EnvironmentSettings(double TemperatureC, double HumidityPct, IReadOnlyList<double> BackgroundNoiseDb);
 
-/// <summary>The horizontal grid of heatmap receivers.</summary>
-public sealed record HeatmapSettings(double HeightM, double SpacingM);
+/// <summary>
+/// The horizontal grid of heatmap receivers. Only <c>HeightM</c> is used: the grid spacing is a per-run quality
+/// setting (preset or <c>overrides.heatmapSpacingM</c>, spec §5.4/§7.5). <c>SpacingM</c> is optional, kept so
+/// older documents still load, and ignored by the solvers.
+/// </summary>
+public sealed record HeatmapSettings(double HeightM, double? SpacingM = null);
