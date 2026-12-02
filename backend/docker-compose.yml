@@ -1,4 +1,6 @@
 # Local development services. Start Postgres with: docker compose up -d postgres
+# Optional: run the API in a container too (instead of `dotnet run`):
+#   GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… docker compose up -d --build api
 services:
   postgres:
     image: postgres:17
@@ -17,5 +19,25 @@ services:
       timeout: 3s
       retries: 15
 
+  api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development   # local stack: migrations at startup, limits off, plain-http cookies
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=acoustics;Username=acoustics"
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET}
+      Blob__Root: /app/data/blobs
+      DataProtection__KeysPath: /app/data/keys   # keeps users signed in across container restarts
+    ports:
+      - "127.0.0.1:5080:8080"   # same port as `dotnet run`, so the Angular proxy works with either
+    volumes:
+      - blobs:/app/data/blobs
+      - keys:/app/data/keys
+
 volumes:
   pgdata:
+  blobs:
+  keys:

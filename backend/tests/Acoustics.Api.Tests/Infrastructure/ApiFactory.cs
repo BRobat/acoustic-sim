@@ -1,4 +1,6 @@
+using Acoustics.Domain;
 using Acoustics.Infrastructure.Persistence;
+using Acoustics.Solvers;
 using Acoustics.Infrastructure.Persistence.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -13,7 +15,7 @@ namespace Acoustics.Api.Tests.Infrastructure;
 /// Boots the real API in memory against a throwaway Postgres container.
 /// Shared by all tests in the "Api" collection (one container per test run).
 /// </summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string GoogleClientId = "test-client-id.apps.googleusercontent.com";
 
@@ -21,11 +23,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public Task InitializeAsync() => _postgres.StartAsync();
 
+    /// <summary>Result blobs of this test run go to a throwaway folder.</summary>
+    public string BlobRoot { get; } = Path.Combine(Path.GetTempPath(), "acoustics-tests", Guid.NewGuid().ToString("N"));
+
     public new async Task DisposeAsync()
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+        if (Directory.Exists(BlobRoot)) Directory.Delete(BlobRoot, recursive: true);
     }
+
+    /// <summary>Extra settings for a derived factory (e.g. limits switched on).</summary>
+    protected virtual void ConfigureSettings(IWebHostBuilder builder) { }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -33,6 +42,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
         builder.UseSetting("Authentication:Google:ClientId", GoogleClientId); // dummy client; Google is never called
         builder.UseSetting("Authentication:Google:ClientSecret", "test-secret");
+        builder.UseSetting("Blob:Root", BlobRoot);
+        builder.UseSetting("Worker:PollIntervalMs", "50");
+        // Small animations keep the result blobs tiny.
+        builder.UseSetting("Animation:MaxSeconds", "0.01");
+        builder.UseSetting("Animation:RayPaths", "10");
+        builder.UseSetting("Animation:MaxSliceResolution", "32");
+        ConfigureSettings(builder);
 
         builder.ConfigureTestServices(services =>
         {
@@ -41,6 +57,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
             services.PostConfigure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+
+            // Keyed services: the last registration for a key wins, so these replace the 3–5 s fake solvers.
+            services.AddKeyedSingleton<ISolver>(SimulationMethod.Geometric, new TestSolver(SimulationMethod.Geometric));
+            services.AddKeyedSingleton<ISolver>(SimulationMethod.Wave, new TestSolver(SimulationMethod.Wave));
         });
     }
 
@@ -84,4 +104,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 public sealed class ApiCollection : ICollectionFixture<ApiFactory>
 {
     public const string Name = "Api";
+}
+
+/// <summary>The same app with production-like limits (spec §6.7): at most 1 active job per user.</summary>
+public sealed class LimitedApiFactory : ApiFactory
+{
+    protected override void ConfigureSettings(IWebHostBuilder builder)
+    {
+        builder.UseSetting("Limits:Enabled", "true");
+        builder.UseSetting("Limits:MaxActiveJobsPerUser", "1");
+    }
+}
+
+[CollectionDefinition(Name)]
+public sealed class LimitedApiCollection : ICollectionFixture<LimitedApiFactory>
+{
+    public const string Name = "LimitedApi";
 }

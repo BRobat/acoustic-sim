@@ -13,6 +13,13 @@ namespace Acoustics.Api.Auth;
 /// </list>
 /// Runs after UseAuthorization, so an anonymous mutation gets 401 rather than 400.
 /// </summary>
+/// <summary>
+/// Marks a GET endpoint whose response must stay cacheable: no XSRF token is issued there, because
+/// issuing one makes antiforgery add <c>Cache-Control: no-cache, no-store</c>.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public sealed class SkipXsrfTokenAttribute : Attribute;
+
 public sealed class CsrfMiddleware(RequestDelegate next, IAntiforgery antiforgery, IHostEnvironment env)
 {
     public const string CookieName = "XSRF-TOKEN";
@@ -30,6 +37,12 @@ public sealed class CsrfMiddleware(RequestDelegate next, IAntiforgery antiforger
         var method = http.Request.Method;
         if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
         {
+            if (http.GetEndpoint()?.Metadata.GetMetadata<SkipXsrfTokenAttribute>() is not null)
+            {
+                await next(http);
+                return;
+            }
+
             var tokens = antiforgery.GetAndStoreTokens(http); // also sets the HttpOnly half of the pair
             http.Response.Cookies.Append(CookieName, tokens.RequestToken!, new CookieOptions
             {

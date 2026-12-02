@@ -1,0 +1,73 @@
+using Acoustics.Domain.Geometry;
+using Acoustics.Domain.Physics;
+using Acoustics.Domain.Simulation;
+
+namespace Acoustics.Solvers.Estimation;
+
+/// <summary>
+/// How fast this machine is. v1 uses fixed typical values (Apple Silicon class CPU, spec §7.6);
+/// the start-up benchmark that measures them arrives with the real solvers (milestones G/H).
+/// </summary>
+public sealed record SolverThroughput(double CellUpdatesPerSecond = 1.5e9, double RayReflectionsPerSecond = 2e7);
+
+/// <summary>The FDTD grid for a room (spec §7.4 "Choosing Δ").</summary>
+public sealed record FdtdGrid(double Dx, int Nx, int Ny, int Nz, double Dt)
+{
+    public const double PointsPerWavelength = 10;
+    public const double Courant = 0.99;
+
+    public long Cells => (long)Nx * Ny * Nz;
+    public double ValidUpToHz(double fGrid) => 0.65 * fGrid;
+
+    public static FdtdGrid For(RoomGeometry g, double fGrid)
+    {
+        double c = Air.SpeedOfSound(g.Environment.TemperatureC);
+        double target = c / (fGrid * PointsPerWavelength);
+        int k = (int)Math.Ceiling(g.SnapStep / target - 1e-9); // whole cells per snap step → walls on cell faces
+        double dx = g.SnapStep / k;
+        double width = g.Vertices.Max(v => v.X) - g.Vertices.Min(v => v.X);
+        double depth = g.Vertices.Max(v => v.Z) - g.Vertices.Min(v => v.Z);
+        int Cells(double length) => Math.Max(1, (int)Math.Round(length / dx));
+        double dt = Courant * dx / (c * Math.Sqrt(3));
+        return new FdtdGrid(dx, Cells(width), Cells(g.Height), Cells(depth), dt);
+    }
+}
+
+public sealed record WaveCost(double GridDx, long Cells, double MemoryMb, long Steps, double EstSeconds, double ValidUpToHz);
+
+public sealed record GeometricCost(int Rays, long IsmImages, double EstSeconds);
+
+/// <summary>Cost estimates (spec §7.6). Pure arithmetic: nothing is allocated or run.</summary>
+public static class CostEstimator
+{
+    private const double BytesPerCell = 17; // p, vx, vy, vz as float32 + 1 byte mask
+
+    public static WaveCost Wave(RoomGeometry g, SimulationSettings s, SolverThroughput throughput)
+    {
+        var grid = FdtdGrid.For(g, s.FdtdGridMaxHz);
+        long steps = (long)Math.Ceiling(s.IrLengthS / grid.Dt);
+        int sources = Math.Max(1, g.Sources.Count); // one FDTD run per source
+        double seconds = (double)grid.Cells * steps * sources / throughput.CellUpdatesPerSecond;
+        return new WaveCost(grid.Dx, grid.Cells, grid.Cells * BytesPerCell / 1e6, steps, seconds, grid.ValidUpToHz(s.FdtdGridMaxHz));
+    }
+
+    public static GeometricCost Geometric(RoomGeometry g, RoomModel room, SimulationSettings s, SolverThroughput throughput)
+    {
+        int surfaces = room.Surfaces.Count;
+        int sources = Math.Max(1, g.Sources.Count);
+
+        // Image sources up to order N: S + S(S−1) + S(S−1)² + … (before visibility checks remove most of them).
+        long images = 0, perOrder = surfaces;
+        for (int order = 1; order <= s.IsmOrder; order++)
+        {
+            images += perOrder;
+            perOrder *= surfaces - 1;
+        }
+
+        double c = Air.SpeedOfSound(g.Environment.TemperatureC);
+        double meanFreePath = 4 * room.Volume / room.TotalSurfaceArea;
+        double reflectionsPerRay = s.IrLengthS * c / meanFreePath;
+        double seconds = sources * s.RayCount * reflectionsPerRay / throughput.RayReflectionsPerSecond;
+        return new GeometricCost(s.RayCount, images * sources, seconds);
+    }
+}

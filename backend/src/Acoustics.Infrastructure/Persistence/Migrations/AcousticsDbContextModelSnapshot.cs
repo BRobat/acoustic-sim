@@ -242,6 +242,147 @@ namespace Acoustics.Infrastructure.Persistence.Migrations
                     b.ToTable("room_versions", (string)null);
                 });
 
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("CancelRequested")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cancel_requested");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<DateTimeOffset?>("HeartbeatAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("heartbeat_at");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("method");
+
+                    b.Property<float>("Progress")
+                        .HasColumnType("real")
+                        .HasColumnName("progress");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("stage");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("WorkerId")
+                        .HasColumnType("text")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_simulation_jobs");
+
+                    b.HasIndex("RunId")
+                        .HasDatabaseName("ix_simulation_jobs_run_id");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_simulation_jobs_status_created_at");
+
+                    b.ToTable("simulation_jobs", (string)null);
+                });
+
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationResult", b =>
+                {
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("BlobPrefix")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("blob_prefix");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Metadata")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata");
+
+                    b.Property<long>("TotalBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_bytes");
+
+                    b.HasKey("JobId")
+                        .HasName("pk_simulation_results");
+
+                    b.ToTable("simulation_results", (string)null);
+                });
+
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("Preset")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("preset");
+
+                    b.Property<Guid>("RoomVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("room_version_id");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings");
+
+                    b.HasKey("Id")
+                        .HasName("pk_simulation_runs");
+
+                    b.HasIndex("RoomVersionId")
+                        .HasDatabaseName("ix_simulation_runs_room_version_id");
+
+                    b.HasIndex("OwnerId", "CreatedAt")
+                        .HasDatabaseName("ix_simulation_runs_owner_id_created_at");
+
+                    b.ToTable("simulation_runs", (string)null);
+                });
+
             modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -307,9 +448,60 @@ namespace Acoustics.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_room_versions_rooms_room_id");
                 });
 
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationJob", b =>
+                {
+                    b.HasOne("Acoustics.Infrastructure.Persistence.Entities.SimulationRun", "Run")
+                        .WithMany("Jobs")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_simulation_jobs_simulation_runs_run_id");
+
+                    b.Navigation("Run");
+                });
+
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationResult", b =>
+                {
+                    b.HasOne("Acoustics.Infrastructure.Persistence.Entities.SimulationJob", null)
+                        .WithOne("Result")
+                        .HasForeignKey("Acoustics.Infrastructure.Persistence.Entities.SimulationResult", "JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_simulation_results_simulation_jobs_job_id");
+                });
+
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationRun", b =>
+                {
+                    b.HasOne("Acoustics.Infrastructure.Persistence.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_simulation_runs_users_owner_id");
+
+                    b.HasOne("Acoustics.Infrastructure.Persistence.Entities.RoomVersion", "RoomVersion")
+                        .WithMany()
+                        .HasForeignKey("RoomVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_simulation_runs_room_versions_room_version_id");
+
+                    b.Navigation("RoomVersion");
+                });
+
             modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.Room", b =>
                 {
                     b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationJob", b =>
+                {
+                    b.Navigation("Result");
+                });
+
+            modelBuilder.Entity("Acoustics.Infrastructure.Persistence.Entities.SimulationRun", b =>
+                {
+                    b.Navigation("Jobs");
                 });
 #pragma warning restore 612, 618
         }

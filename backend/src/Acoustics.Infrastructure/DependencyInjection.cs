@@ -1,3 +1,4 @@
+using Acoustics.Infrastructure.Jobs;
 using Acoustics.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -8,7 +9,7 @@ namespace Acoustics.Infrastructure;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Registers everything Infrastructure provides (DbContext, health checks; later the blob store and queue).
+    /// Registers everything Infrastructure provides (DbContext, health checks, the job queue). The blob store is registered by the host, which knows its root folder.
     /// Like an Angular <c>provideXxx()</c> function that bundles several providers.
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
@@ -23,6 +24,7 @@ public static class DependencyInjection
         });
 
         services.AddHealthChecks().AddDbContextCheck<AcousticsDbContext>("database");
+        services.AddScoped<IJobQueue, JobQueue>();
 
         return services;
     }

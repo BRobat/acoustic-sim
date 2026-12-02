@@ -1,0 +1,38 @@
+using Acoustics.Domain;
+using Acoustics.Solvers;
+using Acoustics.Solvers.Fake;
+
+namespace Acoustics.Api.Tests.Infrastructure;
+
+/// <summary>
+/// The fake solver with zero delay, plus two switches chosen by the source's name:
+/// "block" keeps running (reporting progress) until cancelled; "explode" throws.
+/// </summary>
+public sealed class TestSolver(SimulationMethod method) : ISolver
+{
+    public const string Block = "block";
+    public const string Explode = "explode";
+
+    private readonly FakeSolver _inner = new(method, TimeSpan.Zero);
+
+    public SimulationMethod Method => method;
+
+    public SimulationOutput Run(SimulationInput input, IProgress<SolverProgress> progress, CancellationToken ct)
+    {
+        var names = input.Geometry.Sources.Select(s => s.Name).ToList();
+        if (names.Contains(Explode)) throw new InvalidOperationException("boom");
+
+        if (names.Contains(Block))
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(20); // safety net so a broken test can't block the queue forever
+            while (DateTime.UtcNow < deadline)
+            {
+                progress.Report(new SolverProgress(0.5, "blocked"));
+                if (ct.WaitHandle.WaitOne(20)) ct.ThrowIfCancellationRequested();
+            }
+            throw new TimeoutException("Blocking test job was never cancelled");
+        }
+
+        return _inner.Run(input, progress, ct);
+    }
+}

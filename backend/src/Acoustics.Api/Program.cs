@@ -4,9 +4,17 @@ using Acoustics.Api.Errors;
 using Acoustics.Api.Materials;
 using Acoustics.Api.Options;
 using Acoustics.Api.Rooms;
+using Acoustics.Api.Simulations;
+using Acoustics.Api.Worker;
+using Acoustics.Domain;
 using Acoustics.Domain.Validation;
 using Acoustics.Infrastructure;
+using Acoustics.Infrastructure.Blobs;
 using Acoustics.Infrastructure.Persistence;
+using Acoustics.Solvers;
+using Acoustics.Solvers.Estimation;
+using Acoustics.Solvers.Fake;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -34,6 +42,27 @@ builder.Services.AddSingleton(sp => new RoomValidator(new RoomValidationOptions(
     sp.GetRequiredService<IOptions<GeometryOptions>>().Value.MaxFloorAreaM2)));
 builder.Services.AddScoped<IMaterialService, MaterialService>();
 builder.Services.AddScoped<IRoomService, RoomService>();
+
+// ── Simulations (milestone F) ──
+builder.Services.AddScoped<ISimulationService, SimulationService>();
+builder.Services.AddSingleton<SolverThroughput>(new SolverThroughput());
+builder.Services.AddSingleton<IBlobStore>(sp => new LocalDiskBlobStore(
+    // A relative Blob:Root is relative to the project folder (content root), not to wherever `dotnet run` was started.
+    Path.Combine(builder.Environment.ContentRootPath, sp.GetRequiredService<IOptions<BlobOptions>>().Value.Root)));
+builder.Services.AddSingleton<IJobNotifier, SignalRJobNotifier>();
+builder.Services.AddScoped<JobRunner>();
+builder.Services.AddHostedService<SimulationWorker>();
+builder.Services.AddHostedService<ResultCleanupService>();
+// One solver per method, looked up by key. PLACEHOLDERS until milestones G (Geometric) and H (Wave).
+builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Geometric, new FakeSolver(SimulationMethod.Geometric, TimeSpan.FromSeconds(3)));
+builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Wave, new FakeSolver(SimulationMethod.Wave, TimeSpan.FromSeconds(5)));
+
+builder.Services.AddSignalR().AddJsonProtocol(o =>
+    o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter())); // "Running", not 1
+
+// Cookie encryption keys: kept in the user profile by default; a container must persist them in a volume.
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
 builder.Services.AddAppAuthentication(builder.Environment); // cookie + Google sign-in + CSRF (Auth/AuthSetup.cs)
 
@@ -72,6 +101,8 @@ app.MapHealthChecks("/healthz");
 app.MapAuthEndpoints();
 app.MapMaterialEndpoints();
 app.MapRoomEndpoints();
+app.MapSimulationEndpoints();
+app.MapHub<SimulationHub>("/hubs/simulations");
 
 app.Run();
 

@@ -16,6 +16,8 @@ internal static class JsonDocumentConversion
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
+        // jsonb re-orders object keys, so the "kind" discriminator of polymorphic types may not come first.
+        AllowOutOfOrderMetadataProperties = true,
     };
 
     public static PropertyBuilder<T> HasJsonbConversion<T>(this PropertyBuilder<T> property) where T : class

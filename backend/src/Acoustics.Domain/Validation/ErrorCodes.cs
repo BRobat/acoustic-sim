@@ -27,4 +27,10 @@ public static class ErrorCodes
 
     public const string EnvironmentOutOfRange = "environment.out_of_range";
     public const string HeatmapOutOfRange = "heatmap.out_of_range";
+
+    // Run limits (spec §6.7); used by LimitExceededException.
+    public const string LimitFdtdCells = "limit.fdtd_cells";
+    public const string LimitRayCount = "limit.ray_count";
+    public const string LimitIsmOrder = "limit.ism_order";
+    public const string LimitActiveJobs = "limit.active_jobs";
 }

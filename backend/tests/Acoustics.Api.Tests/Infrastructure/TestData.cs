@@ -11,7 +11,7 @@ public static class TestData
     public static readonly string Tile = BuiltInMaterials.AcousticTile.ToString();
 
     /// <summary>The spec §3.2 example room (6 × 4 × 3 m) using built-in materials.</summary>
-    public static JsonObject Geometry(double width = 6, string? wallMaterial = null)
+    public static JsonObject Geometry(double width = 6, string? wallMaterial = null, string sourceName = "Speaker L")
     {
         var wall = wallMaterial ?? Concrete;
         return new JsonObject
@@ -27,7 +27,7 @@ public static class TestData
             ["panels"] = new JsonArray(),
             ["sources"] = new JsonArray(new JsonObject
             {
-                ["id"] = "s-1", ["name"] = "Speaker L",
+                ["id"] = "s-1", ["name"] = sourceName,
                 ["position"] = new JsonObject { ["x"] = 1.0, ["y"] = 1.5, ["z"] = 1.0 },
                 ["pattern"] = "Cardioid", ["yawDeg"] = 45, ["pitchDeg"] = 0,
                 ["level"] = new JsonObject { ["overallDb"] = 90, ["spectrum"] = "Pink", ["bandsDb"] = null },

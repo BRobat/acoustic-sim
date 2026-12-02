@@ -3,6 +3,8 @@ using Acoustics.Domain.Errors;
 using Acoustics.Domain.Geometry;
 using Acoustics.Domain.Materials;
 using Acoustics.Domain.Validation;
+using Acoustics.Domain;
+using Acoustics.Infrastructure.Blobs;
 using Acoustics.Infrastructure.Persistence;
 using Acoustics.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +29,8 @@ public interface IRoomService
 /// looks exactly like a room that doesn't exist (404).
 /// </summary>
 public sealed class RoomService(
-    AcousticsDbContext db, IMaterialService materials, RoomValidator validator, TimeProvider clock) : IRoomService
+    AcousticsDbContext db, IMaterialService materials, RoomValidator validator, IBlobStore blobs, TimeProvider clock,
+    ILogger<RoomService> log) : IRoomService
 {
     public async Task<IReadOnlyList<RoomSummaryDto>> ListAsync(Guid userId, CancellationToken ct) =>
         await db.Rooms.AsNoTracking()
@@ -78,9 +81,29 @@ public sealed class RoomService(
 
     public async Task DeleteAsync(Guid userId, Guid roomId, CancellationToken ct)
     {
-        // Versions go with it (ON DELETE CASCADE). Jobs, results and blobs are cleaned up from milestone F on.
+        // Versions, runs, jobs and results go with it (ON DELETE CASCADE). The blobs live outside the
+        // database, so remember their folders first and delete them afterwards. A running job notices that
+        // its row is gone at its next heartbeat and stops.
+        var prefixes = await db.SimulationResults
+            .Where(r => db.SimulationJobs.Any(j => j.Id == r.JobId && j.Run!.RoomVersion!.RoomId == roomId && j.Run.OwnerId == userId))
+            .Select(r => r.BlobPrefix)
+            .ToListAsync(ct);
+
         int deleted = await db.Rooms.Where(r => r.Id == roomId && r.OwnerId == userId).ExecuteDeleteAsync(ct);
         if (deleted == 0) throw new NotFoundException("Room", roomId);
+
+        foreach (var prefix in prefixes)
+        {
+            try
+            {
+                await blobs.DeletePrefixAsync(prefix, CancellationToken.None);
+            }
+            catch (Exception e)
+            {
+                // Not fatal: ResultCleanupService removes orphaned folders later.
+                log.LogWarning(e, "Could not delete blobs under {Prefix}", prefix);
+            }
+        }
     }
 
     public async Task<IReadOnlyList<VersionSummaryDto>> ListVersionsAsync(Guid userId, Guid roomId, CancellationToken ct)
@@ -89,7 +112,8 @@ public sealed class RoomService(
         return await db.RoomVersions.AsNoTracking()
             .Where(v => v.RoomId == roomId)
             .OrderBy(v => v.VersionNo)
-            .Select(v => new VersionSummaryDto(v.VersionNo, v.CreatedAt, false)) // results exist from milestone F
+            .Select(v => new VersionSummaryDto(v.VersionNo, v.CreatedAt,
+                db.SimulationJobs.Any(j => j.Run!.RoomVersionId == v.Id && j.Status == JobStatus.Succeeded)))
             .ToListAsync(ct);
     }
 
