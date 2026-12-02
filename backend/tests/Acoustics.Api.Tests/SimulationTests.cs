@@ -77,6 +77,24 @@ public sealed class SimulationTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_real_geometric_solver_runs_through_the_pipeline()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var jobId = (await client.StartAsync(await client.CreateRoomAsync(TestSolver.Real), "Geometric"))[0];
+        await client.WaitForAsync(jobId, "Succeeded");
+
+        var result = await (await client.GetAsync($"/api/simulations/jobs/{jobId}/result")).ExpectAsync(HttpStatusCode.OK);
+        var receiver = result!["receivers"]![0]!;
+        Assert.All(receiver["bands"]!["t30"]!.AsArray(), t => Assert.InRange(t!.GetValue<double>(), 0.05, 5));
+        Assert.InRange(receiver["sti"]!.GetValue<double>(), 0.1, 1);
+        foreach (var blob in result["blobs"]!.AsArray())
+        {
+            var bytes = await client.GetByteArrayAsync($"/api/simulations/jobs/{jobId}/result/blobs/{blob!["name"]!.GetValue<string>()}");
+            Assert.Equal(blob["bytes"]!.GetValue<long>(), bytes.LongLength);
+        }
+    }
+
+    [Fact]
     public async Task Unknown_blob_names_and_unfinished_results_are_404()
     {
         var (client, _) = await factory.CreateUserClientAsync();

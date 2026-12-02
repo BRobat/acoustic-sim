@@ -2,6 +2,8 @@ using Acoustics.Api.Options;
 using Acoustics.Api.Simulations;
 using Acoustics.Domain;
 using Acoustics.Infrastructure.Jobs;
+using Acoustics.Solvers.Estimation;
+using Acoustics.Solvers.Geometric;
 using Microsoft.Extensions.Options;
 
 namespace Acoustics.Api.Worker;
@@ -13,6 +15,7 @@ namespace Acoustics.Api.Worker;
 public sealed class SimulationWorker(
     IServiceScopeFactory scopes,
     IOptions<WorkerOptions> options,
+    SolverThroughput throughput,
     TimeProvider clock,
     ILogger<SimulationWorker> log) : BackgroundService
 {
@@ -28,10 +31,27 @@ public sealed class SimulationWorker(
         }
 
         log.LogInformation("Simulation worker started with {Concurrency} loop(s)", o.Concurrency);
+        await MeasureSpeedAsync(stoppingToken);
         var loops = Enumerable.Range(0, o.Concurrency)
             .Select(i => ClaimLoopAsync($"{Environment.MachineName}:{Environment.ProcessId}:{i}", stoppingToken))
             .Append(SweepLoopAsync(stoppingToken));
         await Task.WhenAll(loops);
+    }
+
+    /// <summary>Takes about a second, before the first job, so a running simulation can't distort it.</summary>
+    private async Task MeasureSpeedAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            throughput.RayReflectionsPerSecond = await Task.Factory.StartNew(
+                () => RayBenchmark.ReflectionsPerSecond(stoppingToken),
+                stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            log.LogInformation("Ray tracing speed: {Millions:0} M reflections/s", throughput.RayReflectionsPerSecond / 1e6);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "Speed benchmark failed; estimates use typical values");
+        }
     }
 
     private async Task ClaimLoopAsync(string workerId, CancellationToken stoppingToken)

@@ -5,10 +5,14 @@ using Acoustics.Domain.Simulation;
 namespace Acoustics.Solvers.Estimation;
 
 /// <summary>
-/// How fast this machine is. v1 uses fixed typical values (Apple Silicon class CPU, spec §7.6);
-/// the start-up benchmark that measures them arrives with the real solvers (milestones G/H).
+/// How fast this machine is (spec §7.6). One shared instance: it starts with typical values, and the worker replaces
+/// the ray speed with a measured one at start-up. The FDTD speed stays a typical value until milestone H.
 /// </summary>
-public sealed record SolverThroughput(double CellUpdatesPerSecond = 1.5e9, double RayReflectionsPerSecond = 2e7);
+public sealed class SolverThroughput
+{
+    public double CellUpdatesPerSecond { get; set; } = 1.5e9;
+    public double RayReflectionsPerSecond { get; set; } = 2e7;
+}
 
 /// <summary>The FDTD grid for a room (spec §7.4 "Choosing Δ").</summary>
 public sealed record FdtdGrid(double Dx, int Nx, int Ny, int Nz, double Dt)
