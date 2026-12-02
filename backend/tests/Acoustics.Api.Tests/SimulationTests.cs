@@ -243,6 +243,17 @@ public sealed class SimulationTests(ApiFactory factory)
 public sealed class SimulationLimitTests(LimitedApiFactory factory)
 {
     [Fact]
+    public async Task Limits_endpoint_returns_the_configured_limits()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var limits = await (await client.GetAsync("/api/simulations/limits")).ExpectAsync(HttpStatusCode.OK);
+
+        Assert.True(limits!["enabled"]!.GetValue<bool>());
+        Assert.Equal(1, limits["maxActiveJobsPerUser"]!.GetValue<int>());
+        Assert.Equal(60_000_000, limits["maxFdtdCells"]!.GetValue<long>());
+    }
+
+    [Fact]
     public async Task Too_many_active_jobs_is_429()
     {
         var (client, _) = await factory.CreateUserClientAsync();
@@ -268,7 +279,9 @@ public sealed class SimulationLimitTests(LimitedApiFactory factory)
 
         var estimate = await (await client.PostAsJsonAsync("/api/simulations/estimate", body)).ExpectAsync(HttpStatusCode.OK);
         Assert.False(estimate!["geometric"]!["withinLimits"]!.GetValue<bool>());
-        Assert.DoesNotContain("Limits disabled (Development)", estimate["warnings"]!.AsArray().Select(w => w!.GetValue<string>()));
+        var warnings = estimate["warnings"]!.AsArray().Select(w => w!.GetValue<string>()).ToList();
+        Assert.DoesNotContain("Limits disabled (Development)", warnings);
+        Assert.Contains("2,000,000 rays requested; the limit is 1,000,000.", warnings);
 
         var problem = await (await client.PostAsJsonAsync("/api/simulations", body)).ExpectAsync(HttpStatusCode.UnprocessableEntity);
         Assert.Equal("limit.ray_count", problem!["code"]!.GetValue<string>());

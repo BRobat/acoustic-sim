@@ -1,4 +1,6 @@
 using Acoustics.Api.Auth;
+using Acoustics.Api.Options;
+using Microsoft.Extensions.Options;
 
 namespace Acoustics.Api.Simulations;
 
@@ -11,6 +13,14 @@ public static class SimulationEndpoints
 
         g.MapPost("/estimate", async (SimulationRequest body, ISimulationService sims, ICurrentUser me, CancellationToken ct) =>
             TypedResults.Ok(await sims.EstimateAsync(me.Id, body, ct)));
+
+        g.MapGet("/limits", (IOptions<LimitsOptions> options) =>
+        {
+            var l = options.Value;
+            return TypedResults.Ok(new LimitsDto(
+                l.Enabled, l.MaxActiveJobsPerUser, l.MaxFdtdCells, l.MaxRayCount, l.MaxIsmOrder,
+                l.MaxIrSeconds, l.MaxHeatmapCells, l.MaxJobSeconds));
+        });
 
         g.MapPost("/", async (SimulationRequest body, ISimulationService sims, ICurrentUser me, CancellationToken ct) =>
             TypedResults.Accepted((string?)null, await sims.StartAsync(me.Id, body, ct)));

@@ -12,6 +12,7 @@ using Acoustics.Solvers.Estimation;
 using Acoustics.Solvers.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using static System.FormattableString;
 
 namespace Acoustics.Api.Simulations;
 
@@ -216,7 +217,7 @@ public sealed class SimulationService(
             bool ok = !Limits.Enabled || cost.Cells <= Limits.MaxFdtdCells;
             if (!ok)
                 violations.Add((ErrorCodes.LimitFdtdCells,
-                    $"The wave simulation needs {cost.Cells:N0} grid cells; the limit is {Limits.MaxFdtdCells:N0}. Lower the FDTD frequency or use a smaller preset."));
+                    Invariant($"The wave simulation needs {cost.Cells:N0} grid cells; the limit is {Limits.MaxFdtdCells:N0}. Lower the FDTD frequency or use a smaller preset.")));
             wave = new WaveEstimateDto(cost.GridDx, cost.Cells, cost.MemoryMb, cost.Steps, cost.EstSeconds, cost.ValidUpToHz, ok);
         }
 
@@ -226,13 +227,13 @@ public sealed class SimulationService(
             bool raysOk = !Limits.Enabled || cost.Rays <= Limits.MaxRayCount;
             bool ismOk = !Limits.Enabled || settings.IsmOrder <= Limits.MaxIsmOrder;
             if (!raysOk)
-                violations.Add((ErrorCodes.LimitRayCount, $"{cost.Rays:N0} rays requested; the limit is {Limits.MaxRayCount:N0}."));
+                violations.Add((ErrorCodes.LimitRayCount, Invariant($"{cost.Rays:N0} rays requested; the limit is {Limits.MaxRayCount:N0}.")));
             if (!ismOk)
                 violations.Add((ErrorCodes.LimitIsmOrder, $"Image-source order {settings.IsmOrder} requested; the limit is {Limits.MaxIsmOrder}."));
             geometric = new GeometricEstimateDto(cost.Rays, cost.IsmImages, cost.EstSeconds, raysOk && ismOk);
         }
 
-        var warnings = resolved.Warnings.ToList();
+        var warnings = resolved.Warnings.Concat(violations.Select(v => v.Item2)).ToList(); // say which limit is exceeded
         if (!Limits.Enabled) warnings.Add(LimitsDisabledWarning);
 
         return new Plan(version.Id, methods, settings, new EstimateResponse(wave, geometric, warnings), violations);

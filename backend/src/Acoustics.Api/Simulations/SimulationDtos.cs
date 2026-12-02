@@ -26,6 +26,11 @@ public sealed record WaveEstimateDto(
 
 public sealed record GeometricEstimateDto(int Rays, long IsmImages, double EstSeconds, bool WithinLimits);
 
+/// <summary>The server's run limits (spec §6.7), for display. Not enforced when <c>Enabled</c> is false.</summary>
+public sealed record LimitsDto(
+    bool Enabled, int MaxActiveJobsPerUser, long MaxFdtdCells, int MaxRayCount, int MaxIsmOrder,
+    double MaxIrSeconds, int MaxHeatmapCells, int MaxJobSeconds);
+
 public sealed record StartRunResponse(Guid RunId, IReadOnlyList<JobRefDto> Jobs);
 
 public sealed record JobRefDto(Guid JobId, SimulationMethod Method, JobStatus Status);
