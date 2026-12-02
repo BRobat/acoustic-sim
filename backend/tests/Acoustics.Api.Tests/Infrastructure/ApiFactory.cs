@@ -15,6 +15,8 @@ namespace Acoustics.Api.Tests.Infrastructure;
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    public const string GoogleClientId = "test-client-id.apps.googleusercontent.com";
+
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17").Build();
 
     public Task InitializeAsync() => _postgres.StartAsync();
@@ -29,22 +31,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Development"); // applies migrations at startup
         builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
+        builder.UseSetting("Authentication:Google:ClientId", GoogleClientId); // dummy client; Google is never called
+        builder.UseSetting("Authentication:Google:ClientSecret", "test-secret");
 
         builder.ConfigureTestServices(services =>
         {
-            // Replace the Dev User stub with a header-driven test login.
+            // Who the caller is comes from the X-Test-User header instead of the Google cookie.
+            // Challenges still go to the real cookie scheme, so its "401 instead of redirect" is tested too.
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
-            services.PostConfigure<AuthenticationOptions>(o =>
-            {
-                o.DefaultScheme = TestAuthHandler.SchemeName;
-                o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
-                o.DefaultChallengeScheme = TestAuthHandler.SchemeName;
-            });
+            services.PostConfigure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
         });
     }
 
-    /// <summary>Inserts a fresh user and returns an HttpClient signed in as them.</summary>
+    /// <summary>Inserts a fresh user and returns an HttpClient signed in as them, with a valid X-XSRF-TOKEN header.</summary>
     public async Task<(HttpClient Client, Guid UserId)> CreateUserClientAsync()
     {
         var id = Guid.NewGuid();
@@ -64,7 +64,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         var client = CreateClient();
         client.DefaultRequestHeaders.Add(TestAuthHandler.Header, id.ToString());
+        client.DefaultRequestHeaders.Add("X-XSRF-TOKEN", await GetXsrfTokenAsync(client));
         return (client, id);
+    }
+
+    /// <summary>
+    /// Does what Angular does: any GET returns an XSRF-TOKEN cookie, whose value must be echoed in the header.
+    /// (The HttpOnly half of the pair stays in the client's cookie jar automatically.)
+    /// </summary>
+    public static async Task<string> GetXsrfTokenAsync(HttpClient client)
+    {
+        using var response = await client.GetAsync("/auth/me");
+        var cookie = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("XSRF-TOKEN=", StringComparison.Ordinal));
+        return Uri.UnescapeDataString(cookie["XSRF-TOKEN=".Length..cookie.IndexOf(';')]);
     }
 }
 

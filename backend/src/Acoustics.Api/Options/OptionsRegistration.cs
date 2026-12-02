@@ -13,6 +13,7 @@ public static class OptionsRegistration
         services.AddValidatedOptions<BlobOptions>(config, BlobOptions.Section);
         services.AddValidatedOptions<AnimationOptions>(config, AnimationOptions.Section);
         services.AddValidatedOptions<GeometryOptions>(config, GeometryOptions.Section);
+        services.AddValidatedOptions<GoogleAuthOptions>(config, GoogleAuthOptions.Section);
         return services;
     }
 

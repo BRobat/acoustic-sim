@@ -7,7 +7,6 @@ using Acoustics.Api.Rooms;
 using Acoustics.Domain.Validation;
 using Acoustics.Infrastructure;
 using Acoustics.Infrastructure.Persistence;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -36,11 +35,7 @@ builder.Services.AddSingleton(sp => new RoomValidator(new RoomValidationOptions(
 builder.Services.AddScoped<IMaterialService, MaterialService>();
 builder.Services.AddScoped<IRoomService, RoomService>();
 
-// Until Google sign-in (milestone E): Development signs everyone in as the Dev User; other environments have no login yet.
-var auth = builder.Services.AddAuthentication(DevAuthHandler.SchemeName);
-if (builder.Environment.IsDevelopment())
-    auth.AddScheme<AuthenticationSchemeOptions, DevAuthHandler>(DevAuthHandler.SchemeName, null);
-builder.Services.AddAuthorization();
+builder.Services.AddAppAuthentication(builder.Environment); // cookie + Google sign-in + CSRF (Auth/AuthSetup.cs)
 
 var app = builder.Build();
 
@@ -55,12 +50,10 @@ if (!limits.Enabled && !app.Environment.IsDevelopment())
 
 if (app.Environment.IsDevelopment())
 {
-    // Development only: bring the schema up to date and make sure the stub user exists.
-    // Production runs migrations as a deploy step.
+    // Development only: bring the schema up to date. Production runs migrations as a deploy step.
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AcousticsDbContext>();
     await db.Database.MigrateAsync();
-    await DevAuthHandler.EnsureDevUserAsync(db, TimeProvider.System, CancellationToken.None);
 }
 
 // ───────── Phase 2: request pipeline ─────────
@@ -68,6 +61,7 @@ app.UseExceptionHandler();   // exceptions → ProblemDetails (DomainExceptionHa
 app.UseStatusCodePages();    // empty 4xx/5xx responses → ProblemDetails JSON
 app.UseAuthentication();     // who is calling? → HttpContext.User
 app.UseAuthorization();      // enforce RequireAuthorization()
+app.UseMiddleware<CsrfMiddleware>(); // XSRF-TOKEN cookie on GETs; X-XSRF-TOKEN header required on mutations
 
 if (app.Environment.IsDevelopment())
 {
