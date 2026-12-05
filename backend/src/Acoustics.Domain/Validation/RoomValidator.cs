@@ -12,7 +12,7 @@ public sealed record RoomValidationOptions(double MaxFloorAreaM2 = 10_000);
 /// </summary>
 public sealed class RoomValidator(RoomValidationOptions options)
 {
-    /// <summary>Tolerance for "on the grid", "axis-aligned" and "touching" checks, in metres.</summary>
+    /// <summary>Tolerance for "on the grid" and "touching" checks, in metres.</summary>
     public const double Eps = 1e-6;
 
     /// <summary>Minimum distance from a source/receiver to any surface (rule S1), in metres.</summary>
@@ -27,8 +27,11 @@ public sealed class RoomValidator(RoomValidationOptions options)
     {
         var errors = new List<ValidationError>();
 
-        if (g.SchemaVersion != RoomGeometry.CurrentSchemaVersion)
-            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, $"Schema version {g.SchemaVersion} is not supported (expected {RoomGeometry.CurrentSchemaVersion})"));
+        if (g.SchemaVersion < RoomGeometry.MinSchemaVersion || g.SchemaVersion > RoomGeometry.CurrentSchemaVersion) // X1
+            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion,
+                $"Schema version {g.SchemaVersion} is not supported (expected {RoomGeometry.MinSchemaVersion} to {RoomGeometry.CurrentSchemaVersion})"));
+        else if (g.SchemaVersion < 2 && g.Holes.Count > 0)
+            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Columns (holes) need schema version 2"));
 
         CheckDuplicateIds(g, errors);
         CheckPolygon(g, errors);
@@ -59,8 +62,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
 
     private static void CheckDuplicateIds(RoomGeometry g, List<ValidationError> errors)
     {
-        var ids = g.Vertices.Select(v => v.Id)
-            .Concat(g.Walls.Select(w => w.Id))
+        var ids = g.Loops().SelectMany(l => l.Vertices.Select(v => v.Id).Concat(l.Walls.Select(w => w.Id)))
             .Append(g.Floor.Id).Append(g.Ceiling.Id)
             .Concat(g.Sources.Select(s => s.Id))
             .Concat(g.Receivers.Select(r => r.Id));
@@ -71,61 +73,69 @@ public sealed class RoomValidator(RoomValidationOptions options)
 
     private static void CheckPolygon(RoomGeometry g, List<ValidationError> errors)
     {
-        var v = g.Vertices;
-        int n = v.Count;
-
-        // G1
-        if (n < 4)
-        {
-            errors.Add(new(ErrorCodes.TooFewVertices, $"The floor plan needs at least 4 vertices (has {n})"));
-            return;
-        }
-        if (g.Walls.Count != n)
-        {
-            errors.Add(new(ErrorCodes.WallCountMismatch, $"There are {g.Walls.Count} walls for {n} vertices"));
-            return;
-        }
-
         bool snapOk = g.SnapStep >= MinSnapStep - Eps && g.SnapStep <= MaxSnapStep + Eps;
         if (!snapOk)
             errors.Add(new(ErrorCodes.InvalidSnapStep, $"snapStep must be between {MinSnapStep} and {MaxSnapStep} m"));
 
-        bool allRectilinear = true;
-        for (int i = 0; i < n; i++)
-        {
-            var (a, b, wall) = (v[i], v[(i + 1) % n], g.Walls[i]);
-            double dx = Math.Abs(b.X - a.X), dz = Math.Abs(b.Z - a.Z);
+        bool loopsOk = CheckLoop(g, g.Outline(), name: "The floor plan", hole: false, snapOk, errors);
+        for (int k = 0; k < g.Holes.Count; k++)
+            loopsOk &= CheckLoop(g, g.Holes[k], name: $"Column {k + 1}", hole: true, snapOk, errors);
+        if (!loopsOk || g.Holes.Count == 0) return;
 
-            if (dx > Eps && dz > Eps) // G2
-            {
-                allRectilinear = false;
-                errors.Add(new(ErrorCodes.NotRectilinear, $"Wall {wall.Id} is not axis-aligned", wall.Id));
-            }
-            else if (snapOk && dx + dz < g.SnapStep - Eps) // G3 (for an axis-aligned wall, length = dx + dz)
-            {
-                errors.Add(new(ErrorCodes.WallTooShort, $"Wall {wall.Id} is shorter than {g.SnapStep} m", wall.Id));
-            }
+        CheckLoopsApart(g, errors);
+        CheckHolesInside(g, errors);
+    }
+
+    /// <summary>G1, G3, G4, G5 within the loop and G6 for one loop. Returns false when its walls can't be paired with its vertices.</summary>
+    private static bool CheckLoop(RoomGeometry g, WallLoop loop, string name, bool hole, bool snapOk, List<ValidationError> errors)
+    {
+        var v = loop.Vertices;
+        int n = v.Count;
+
+        // G1
+        if (n < 3)
+        {
+            errors.Add(new(ErrorCodes.TooFewVertices, $"{name} needs at least 3 vertices (has {n})", loop.Walls.Select(w => w.Id).ToArray()));
+            return false;
+        }
+        if (loop.Walls.Count != n)
+        {
+            errors.Add(new(ErrorCodes.WallCountMismatch, $"{name} has {loop.Walls.Count} walls for {n} vertices"));
+            return false;
         }
 
-        if (snapOk) // G4
+        // G2 (axis-aligned walls only) was removed on 2026-12-04: walls may have any angle.
+        if (snapOk)
         {
-            foreach (var vertex in v.Where(p => !OnGrid(p.X, g.SnapStep) || !OnGrid(p.Z, g.SnapStep)))
+            foreach (var (a, b, wall) in loop.Segments()) // G3
+            {
+                double length = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+                if (length < g.SnapStep - Eps)
+                    errors.Add(new(ErrorCodes.WallTooShort, $"Wall {wall.Id} is shorter than {g.SnapStep} m", wall.Id));
+            }
+
+            foreach (var vertex in v.Where(p => !OnGrid(p.X, g.SnapStep) || !OnGrid(p.Z, g.SnapStep))) // G4
                 errors.Add(new(ErrorCodes.OffGrid, $"Vertex {vertex.Id} is not on the {g.SnapStep} m grid", vertex.Id));
         }
 
-        if (allRectilinear) // G5 (the box test below is exact only for axis-aligned segments)
-            CheckSelfIntersection(g, errors);
+        CheckSelfIntersection(loop, errors); // G5
 
-        if (PolygonMath.SignedArea(v) <= Eps) // G6
-            errors.Add(new(ErrorCodes.Orientation, "The floor plan must be counter-clockwise (positive signed area)"));
+        // G6: the air is on the left of every wall: outer loop counter-clockwise, holes clockwise.
+        double area = PolygonMath.SignedArea(v);
+        if (hole ? area >= -Eps : area <= Eps)
+            errors.Add(new(ErrorCodes.Orientation, hole
+                ? $"{name} must be clockwise (negative signed area)"
+                : "The floor plan must be counter-clockwise (positive signed area)",
+                hole ? loop.Walls.Select(w => w.Id).ToArray() : []));
+        return true;
     }
 
     private static bool OnGrid(double value, double step) =>
         Math.Abs(value - Math.Round(value / step) * step) <= Eps;
 
-    private static void CheckSelfIntersection(RoomGeometry g, List<ValidationError> errors)
+    private static void CheckSelfIntersection(WallLoop loop, List<ValidationError> errors)
     {
-        var v = g.Vertices;
+        var v = loop.Vertices;
         int n = v.Count;
 
         for (int i = 0; i < n; i++)
@@ -139,26 +149,55 @@ public sealed class RoomValidator(RoomValidationOptions options)
                 bool bad;
                 if (adjacent)
                 {
-                    // Neighbours share one endpoint. They may continue straight (G8) or turn,
-                    // but must not fold back onto each other.
+                    // Neighbours share one endpoint. They may continue straight (G8) or turn by any angle,
+                    // but must not fold back onto each other (parallel and opposite: a zero-width spike).
                     var (first, second) = j == i + 1 ? ((a, b), (c, d)) : ((c, d), (a, b));
-                    double dot = (first.Item2.X - first.Item1.X) * (second.Item2.X - second.Item1.X)
-                               + (first.Item2.Z - first.Item1.Z) * (second.Item2.Z - second.Item1.Z);
-                    bad = dot < -Eps;
+                    double ux = first.Item2.X - first.Item1.X, uz = first.Item2.Z - first.Item1.Z;
+                    double wx = second.Item2.X - second.Item1.X, wz = second.Item2.Z - second.Item1.Z;
+                    double lengths = Math.Sqrt((ux * ux + uz * uz) * (wx * wx + wz * wz));
+                    double cross = ux * wz - uz * wx, dot = ux * wx + uz * wz;
+                    bad = Math.Abs(cross) <= Eps * lengths && dot < 0;
                 }
                 else
                 {
-                    // An axis-aligned segment equals its bounding box, so "boxes overlap" = "segments intersect or touch".
-                    bad = Math.Min(a.X, b.X) <= Math.Max(c.X, d.X) + Eps && Math.Min(c.X, d.X) <= Math.Max(a.X, b.X) + Eps
-                       && Math.Min(a.Z, b.Z) <= Math.Max(c.Z, d.Z) + Eps && Math.Min(c.Z, d.Z) <= Math.Max(a.Z, b.Z) + Eps;
+                    bad = PolygonMath.SegmentsIntersectOrTouch(a, b, c, d, Eps);
                 }
 
                 if (bad)
                 {
-                    var (wi, wj) = (g.Walls[i].Id, g.Walls[j].Id);
+                    var (wi, wj) = (loop.Walls[i].Id, loop.Walls[j].Id);
                     errors.Add(new(ErrorCodes.SelfIntersection, $"Walls {wi} and {wj} intersect", wi, wj));
                 }
             }
+        }
+    }
+
+    /// <summary>G5 across loops: no wall of one loop touches or crosses a wall of another.</summary>
+    private static void CheckLoopsApart(RoomGeometry g, List<ValidationError> errors)
+    {
+        var loops = g.Loops().ToList();
+        for (int p = 0; p < loops.Count; p++)
+            for (int q = p + 1; q < loops.Count; q++)
+                foreach (var (a, b, wi) in loops[p].Segments())
+                    foreach (var (c, d, wj) in loops[q].Segments())
+                        if (PolygonMath.SegmentsIntersectOrTouch(a, b, c, d, Eps))
+                            errors.Add(new(ErrorCodes.SelfIntersection, $"Walls {wi.Id} and {wj.Id} intersect", wi.Id, wj.Id));
+    }
+
+    /// <summary>
+    /// Every hole lies inside the outer loop and outside every other hole. Loops that pass G5 don't touch, so one
+    /// corner decides. The error lists the column's wall ids.
+    /// </summary>
+    private static void CheckHolesInside(RoomGeometry g, List<ValidationError> errors)
+    {
+        for (int k = 0; k < g.Holes.Count; k++)
+        {
+            var corner = g.Holes[k].Vertices[0];
+            bool inside = PolygonMath.Contains(g.Vertices, corner.X, corner.Z)
+                && !g.Holes.Where((_, j) => j != k).Any(o => PolygonMath.Contains(o.Vertices, corner.X, corner.Z));
+            if (!inside)
+                errors.Add(new(ErrorCodes.HoleOutside, $"Column {k + 1} is not inside the room",
+                    g.Holes[k].Walls.Select(w => w.Id).ToArray()));
         }
     }
 
@@ -167,9 +206,9 @@ public sealed class RoomValidator(RoomValidationOptions options)
         if (!(g.Height >= MinHeight && g.Height <= MaxHeight)) // G7
             errors.Add(new(ErrorCodes.HeightOutOfRange, $"Height must be between {MinHeight} and {MaxHeight} m"));
 
-        if (g.Vertices.Count >= 3)
+        if (g.Loops().All(l => l.Vertices.Count >= 3))
         {
-            double area = Math.Abs(PolygonMath.SignedArea(g.Vertices));
+            double area = g.FloorArea();
             if (area > options.MaxFloorAreaM2)
                 errors.Add(new(ErrorCodes.TooLarge, $"Floor area {area:0.#} m² exceeds the maximum of {options.MaxFloorAreaM2:0.#} m²"));
         }
@@ -182,17 +221,15 @@ public sealed class RoomValidator(RoomValidationOptions options)
 
         foreach (var (id, kind, p) in points)
         {
-            bool inside = p.Y > 0 && p.Y < g.Height && PolygonMath.Contains(g.Vertices, p.X, p.Z);
+            // Inside a column counts as outside the room.
+            bool inside = p.Y > 0 && p.Y < g.Height && g.IsInside(p.X, p.Z);
             if (!inside)
             {
                 errors.Add(new(ErrorCodes.OutsideRoom, $"{kind} {id} is outside the room", id));
                 continue;
             }
 
-            double clearance = Math.Min(p.Y, g.Height - p.Y);
-            for (int i = 0; i < g.Vertices.Count; i++)
-                clearance = Math.Min(clearance,
-                    PolygonMath.DistanceToSegment(g.Vertices[i], g.Vertices[(i + 1) % g.Vertices.Count], p.X, p.Z));
+            double clearance = Math.Min(Math.Min(p.Y, g.Height - p.Y), g.DistanceToWalls(p.X, p.Z));
 
             if (clearance < MinClearance - Eps)
                 errors.Add(new(ErrorCodes.TooCloseToSurface, $"{kind} {id} is closer than {MinClearance} m to a surface", id));
@@ -218,7 +255,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
     private static void CheckMaterials(
         RoomGeometry g, IReadOnlyDictionary<string, MaterialProps> materials, List<ValidationError> errors)
     {
-        var surfacesByMaterial = g.Walls.Append(g.Floor).Append(g.Ceiling)
+        var surfacesByMaterial = g.Loops().SelectMany(l => l.Walls).Append(g.Floor).Append(g.Ceiling)
             .GroupBy(s => s.MaterialId);
 
         foreach (var group in surfacesByMaterial)

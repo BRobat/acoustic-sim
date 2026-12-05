@@ -1,0 +1,6 @@
+{
+  "/api": { "target": "http://localhost:5080", "secure": false, "changeOrigin": false },
+  "/auth": { "target": "http://localhost:5080", "secure": false, "changeOrigin": false },
+  "/signin-google": { "target": "http://localhost:5080", "secure": false, "changeOrigin": false },
+  "/hubs": { "target": "http://localhost:5080", "secure": false, "ws": true, "changeOrigin": false }
+}

@@ -38,7 +38,9 @@ public sealed record FdtdGrid(double Dx, int Nx, int Ny, int Nz, double Dt)
     }
 }
 
-public sealed record WaveCost(double GridDx, long Cells, double MemoryMb, long Steps, double EstSeconds, double ValidUpToHz);
+/// <param name="ApproximateGeometry">True when an angled wall becomes a staircase on the grid (spec §7.4).</param>
+public sealed record WaveCost(
+    double GridDx, long Cells, double MemoryMb, long Steps, double EstSeconds, double ValidUpToHz, bool ApproximateGeometry);
 
 public sealed record GeometricCost(int Rays, long IsmImages, double EstSeconds);
 
@@ -55,7 +57,8 @@ public static class CostEstimator
         long steps = (long)Math.Ceiling((s.IrLengthS + BandRecorder.ExtraSeconds(pulse)) / grid.Dt);
         int sources = Math.Max(1, g.Sources.Count); // one FDTD run per source
         double seconds = (double)grid.Cells * steps * sources / throughput.CellUpdatesPerSecond;
-        return new WaveCost(grid.Dx, grid.Cells, grid.Cells * BytesPerCell / 1e6, steps, seconds, grid.ValidUpToHz(s.FdtdGridMaxHz));
+        return new WaveCost(grid.Dx, grid.Cells, grid.Cells * BytesPerCell / 1e6, steps, seconds, grid.ValidUpToHz(s.FdtdGridMaxHz),
+            g.HasAngledWalls());
     }
 
     public static GeometricCost Geometric(RoomGeometry g, RoomModel room, SimulationSettings s, SolverThroughput throughput)

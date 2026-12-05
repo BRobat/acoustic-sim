@@ -33,6 +33,74 @@ public sealed class RoomTests(ApiFactory factory)
         Assert.True(JsonNode.DeepEquals(TestData.Geometry()["vertices"], geometry["vertices"]));
     }
 
+    // ── Columns (schema version 2) ──
+
+    [Fact]
+    public async Task A_room_with_a_column_round_trips_as_version_2()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var geometry = TestData.ColumnGeometry();
+        var id = await CreateRoomAsync(client, geometry: geometry);
+
+        var saved = (await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK))!["geometry"]!;
+
+        Assert.Equal(2, saved["schemaVersion"]!.GetValue<int>());
+        Assert.True(JsonNode.DeepEquals(TestData.ColumnGeometry()["holes"], saved["holes"]));
+    }
+
+    [Fact]
+    public async Task A_version_1_room_still_saves_and_reads_back_with_empty_holes()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var id = await CreateRoomAsync(client); // no "holes" key at all
+
+        var saved = (await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK))!["geometry"]!;
+
+        Assert.Equal(1, saved["schemaVersion"]!.GetValue<int>());
+        Assert.Empty(saved["holes"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_counter_clockwise_column_is_saved_clockwise_with_the_same_wall_ids()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var id = await CreateRoomAsync(client, geometry: TestData.ColumnGeometry(counterClockwise: true));
+
+        var hole = (await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK))!["geometry"]!["holes"]![0]!;
+        var v = hole["vertices"]!.AsArray().Select(p => (p!["x"]!.GetValue<double>(), p["z"]!.GetValue<double>())).ToArray();
+        double area = v.Select((p, i) => p.Item1 * v[(i + 1) % 4].Item2 - v[(i + 1) % 4].Item1 * p.Item2).Sum() / 2;
+        Assert.Equal(-1, area, 9);
+        // c-w-1 ran (2,2)→(3,2); reversed it runs (3,2)→(2,2).
+        int k = hole["walls"]!.AsArray().Select(w => w!["id"]!.GetValue<string>()).ToList().IndexOf("c-w-1");
+        Assert.Equal((3.0, 2.0), v[k]);
+        Assert.Equal((2.0, 2.0), v[(k + 1) % 4]);
+    }
+
+    [Fact]
+    public async Task A_column_outside_the_room_returns_422_hole_outside()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var body = new JsonObject { ["name"] = "Bad", ["geometry"] = TestData.ColumnGeometry(columnX: 7) };
+
+        var problem = await (await client.PostAsJsonAsync("/api/rooms", body)).ExpectAsync(HttpStatusCode.UnprocessableEntity);
+
+        var error = Assert.Single(problem!["errors"]!.AsArray());
+        Assert.Equal("geometry.hole_outside", error!["code"]!.GetValue<string>());
+        Assert.Equal(["c-w-1", "c-w-2", "c-w-3", "c-w-4"], error["ids"]!.AsArray().Select(i => i!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Column_wall_materials_are_in_the_version_snapshot()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var foam = (await (await client.PostAsJsonAsync("/api/materials", TestData.Material())).ExpectAsync(HttpStatusCode.Created))!["id"]!.GetValue<string>();
+        var id = await CreateRoomAsync(client, geometry: TestData.ColumnGeometry(columnMaterial: foam));
+
+        var version = await (await client.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.OK);
+
+        Assert.Contains(version!["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == foam);
+    }
+
     [Fact]
     public async Task List_shows_only_my_rooms()
     {

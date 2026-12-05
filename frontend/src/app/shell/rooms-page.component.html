@@ -1,0 +1,52 @@
+<header class="flex h-12 shrink-0 items-center gap-3 border-b border-slate-700 bg-slate-900 px-4">
+  <span class="text-sm font-semibold tracking-tight text-sky-400">acoustic-sim</span>
+  <app-user-menu class="ml-auto" />
+</header>
+
+<main class="mx-auto w-full max-w-3xl flex-1 overflow-y-auto p-6">
+  <div class="mb-4 flex items-center justify-between">
+    <h1 class="text-lg font-semibold">Rooms</h1>
+    <button class="btn btn-primary" [disabled]="creating()" (click)="newRoom()">
+      {{ creating() ? 'Creating…' : '+ New room' }}
+    </button>
+  </div>
+
+  @switch (state()) {
+    @case ('loading') {
+      <p class="text-sm text-slate-400">Loading…</p>
+    }
+    @case ('error') {
+      <p class="text-sm text-red-300">
+        Could not load your rooms.
+        <button class="ml-1 text-sky-400 hover:underline" (click)="load()">Retry</button>
+      </p>
+    }
+    @default {
+      @if (rooms().length === 0) {
+        <div class="rounded-lg border border-dashed border-slate-700 p-10 text-center text-sm text-slate-400">
+          No rooms yet. Create one to start with a 6 × 4 × 3 m rectangle.
+        </div>
+      } @else {
+        <ul class="divide-y divide-slate-800 rounded-lg border border-slate-700 bg-slate-900">
+          @for (r of rooms(); track r.id) {
+            <li class="group flex items-center gap-3 px-4 py-3 hover:bg-slate-800/60">
+              <a class="min-w-0 flex-1" [routerLink]="['/rooms', r.id]">
+                <span class="block truncate font-medium">{{ r.name }}</span>
+                <span class="block text-xs text-slate-400">
+                  Version {{ r.latestVersionNo }} · updated {{ r.updatedAt | date: 'medium' }}
+                </span>
+              </a>
+              <button
+                class="btn opacity-0 group-hover:opacity-100 focus:opacity-100"
+                [attr.aria-label]="'Delete ' + r.name"
+                (click)="remove(r)"
+              >
+                Delete
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+</main>

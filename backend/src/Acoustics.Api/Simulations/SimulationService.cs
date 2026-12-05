@@ -218,7 +218,7 @@ public sealed class SimulationService(
             if (!ok)
                 violations.Add((ErrorCodes.LimitFdtdCells,
                     Invariant($"The wave simulation needs {cost.Cells:N0} grid cells; the limit is {Limits.MaxFdtdCells:N0}. Lower the FDTD frequency or use a smaller preset.")));
-            wave = new WaveEstimateDto(cost.GridDx, cost.Cells, cost.MemoryMb, cost.Steps, cost.EstSeconds, cost.ValidUpToHz, ok);
+            wave = new WaveEstimateDto(cost.GridDx, cost.Cells, cost.MemoryMb, cost.Steps, cost.EstSeconds, cost.ValidUpToHz, cost.ApproximateGeometry, ok);
         }
 
         if (methods.Contains(SimulationMethod.Geometric))

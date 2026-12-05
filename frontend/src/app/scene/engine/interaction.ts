@@ -1,0 +1,412 @@
+import { Plane, Quaternion, Vector3 } from 'three';
+import {
+  RoomDoc,
+  Vec3,
+  WallDragStart,
+  allVertices,
+  beginWallDrag,
+  endWallDrag,
+  isRejection,
+  moveCorner,
+  moveObject,
+  moveWall,
+  snap,
+  updateSource,
+} from '../../editor/room-model';
+import { PickHit, Picker } from './picking';
+import type { SceneManager } from './scene-manager';
+import type { EditorPort } from './scene-types';
+
+const CLICK_TOLERANCE_PX = 5;
+const UP = new Vector3(0, 1, 0);
+
+interface WallDrag {
+  kind: 'wall';
+  pointerId: number;
+  wallId: string;
+  original: RoomDoc;
+  start: WallDragStart | null;
+  plane: Plane;
+  startHit: Vector3;
+  normal: Vector3;
+  applied: number;
+}
+
+interface ObjectDrag {
+  kind: 'object';
+  pointerId: number;
+  id: string;
+  original: RoomDoc;
+  startPos: Vec3;
+  alt: boolean;
+  plane: Plane;
+  offset: Vector3;
+  moved: boolean;
+}
+
+interface CornerDrag {
+  kind: 'corner';
+  pointerId: number;
+  id: string;
+  original: RoomDoc;
+  /** Handle centre minus the floor-plane hit, so the corner doesn't jump to the pointer. */
+  offset: Vector3;
+  moved: boolean;
+}
+
+interface PendingClick {
+  kind: 'click';
+  x: number;
+  y: number;
+  hit: PickHit | null;
+}
+
+type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PendingClick;
+
+/**
+ * Pointer handling for the viewport (spec §4.3–4.4): select, wall drag along the normal,
+ * object drag on the floor (Alt = height), placement, and the cardioid aim gizmo.
+ */
+export class SceneInteraction {
+  private state: State = { kind: 'idle' };
+  private readonly picker = new Picker();
+  private readonly hit = new Vector3();
+  private gizmoStart: RoomDoc | null = null;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly scene: SceneManager,
+    private readonly editor: EditorPort,
+  ) {
+    // Capture phase: runs before OrbitControls' own listener on the same element.
+    canvas.addEventListener('pointerdown', this.onDown, { capture: true });
+    canvas.addEventListener('pointermove', this.onMove);
+    canvas.addEventListener('pointerup', this.onUp);
+    canvas.addEventListener('pointercancel', this.onCancel);
+    canvas.addEventListener('pointerleave', this.onLeave);
+    this.setupGizmo();
+  }
+
+  dispose(): void {
+    this.canvas.removeEventListener('pointerdown', this.onDown, { capture: true });
+    this.canvas.removeEventListener('pointermove', this.onMove);
+    this.canvas.removeEventListener('pointerup', this.onUp);
+    this.canvas.removeEventListener('pointercancel', this.onCancel);
+    this.canvas.removeEventListener('pointerleave', this.onLeave);
+  }
+
+  get dragging(): boolean {
+    return this.state.kind === 'wall' || this.state.kind === 'object' || this.state.kind === 'corner';
+  }
+
+  /** Esc during a drag: put everything back. */
+  cancel(): void {
+    if (this.dragging) {
+      this.editor.cancelGesture();
+      this.endDrag();
+    }
+  }
+
+  private pickAt(e: PointerEvent): PickHit | null {
+    this.picker.setFromEvent(e, this.canvas, this.scene.camera);
+    return this.picker.pick([...this.scene.objectsLayer.pickables(), ...this.scene.roomLayer.pickables()]);
+  }
+
+  private pickReceiver(e: PointerEvent): PickHit | null {
+    this.picker.setFromEvent(e, this.canvas, this.scene.camera);
+    const hit = this.picker.pick(this.scene.objectsLayer.pickables());
+    return hit?.kind === 'receiver' ? hit : null;
+  }
+
+  private rayPlane(e: PointerEvent, plane: Plane): Vector3 | null {
+    this.picker.setFromEvent(e, this.canvas, this.scene.camera);
+    return this.picker.raycaster.ray.intersectPlane(plane, this.hit);
+  }
+
+  private readonly onDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    if (this.editor.mode() === 'results') {
+      // Clicking a receiver opens its plots; anything else closes them.
+      const hit = this.pickReceiver(e);
+      this.state = { kind: 'click', x: e.clientX, y: e.clientY, hit };
+      return;
+    }
+    if (this.editor.mode() !== 'edit') return;
+    if (this.scene.gizmo?.object && this.scene.gizmo.axis !== null) return; // gizmo handles it
+
+    const editable = !this.editor.readOnly();
+    const placement = this.editor.placement();
+    if (placement && editable) {
+      const p = this.rayPlane(e, new Plane(UP, 0));
+      if (p) {
+        const step = this.editor.room().snapStep;
+        this.editor.placeObject(placement, snap(p.x, step), snap(p.z, step));
+      }
+      e.stopImmediatePropagation();
+      return;
+    }
+
+    const hit = this.pickAt(e);
+    const sel = this.editor.selection();
+    if (!editable) {
+      this.state = { kind: 'click', x: e.clientX, y: e.clientY, hit };
+      return;
+    }
+    if (hit && sel && hit.id === sel.id && hit.kind === 'wall' && e.altKey) {
+      // Alt+click on the selected wall: split it here (spec §3.7).
+      const p = hit.intersection.point;
+      this.editor.splitSelectedWallAt({ x: p.x, z: p.z });
+      e.stopImmediatePropagation();
+      return;
+    } else if (hit?.kind === 'corner') {
+      // Corners drag straight away; a click without movement selects the corner.
+      this.startCornerDrag(e, hit.id);
+    } else if (hit && sel && hit.id === sel.id && hit.kind === 'wall') {
+      this.startWallDrag(e, hit);
+    } else if (hit && sel && hit.id === sel.id && (hit.kind === 'source' || hit.kind === 'receiver')) {
+      this.startObjectDrag(e, hit.id);
+    } else {
+      this.state = { kind: 'click', x: e.clientX, y: e.clientY, hit };
+      return;
+    }
+    e.stopImmediatePropagation();
+    this.canvas.setPointerCapture(e.pointerId);
+    if (this.scene.controls) this.scene.controls.enabled = false;
+  };
+
+  private startWallDrag(e: PointerEvent, hit: PickHit): void {
+    const n = hit.intersection.object.userData['normal'] as { x: number; z: number };
+    const point = hit.intersection.point.clone();
+    this.editor.beginGesture();
+    this.state = {
+      kind: 'wall',
+      pointerId: e.pointerId,
+      wallId: hit.id,
+      original: this.editor.room(),
+      start: null,
+      plane: new Plane(UP, -point.y),
+      startHit: point,
+      normal: new Vector3(n.x, 0, n.z),
+      applied: 0,
+    };
+  }
+
+  private startCornerDrag(e: PointerEvent, id: string): void {
+    const doc = this.editor.room();
+    const v = allVertices(doc).find((x) => x.id === id);
+    const hit = v && this.rayPlane(e, new Plane(UP, 0));
+    if (!v || !hit) return;
+    this.editor.beginGesture();
+    this.state = {
+      kind: 'corner',
+      pointerId: e.pointerId,
+      id,
+      original: doc,
+      offset: new Vector3(v.x - hit.x, 0, v.z - hit.z),
+      moved: false,
+    };
+  }
+
+  private moveCornerDrag(e: PointerEvent, s: CornerDrag): void {
+    const p = this.rayPlane(e, new Plane(UP, 0));
+    if (!p) return;
+    const target = p.add(s.offset);
+    // Invalid positions are skipped: the corner stays at the last valid one (spec §3.7).
+    const next = moveCorner(s.original, s.id, { x: target.x, z: target.z });
+    if (isRejection(next)) return;
+    s.moved = next !== s.original;
+    this.editor.preview(next);
+  }
+
+  private objectPosition(doc: RoomDoc, id: string): Vec3 | null {
+    return (doc.sources.find((s) => s.id === id) ?? doc.receivers.find((r) => r.id === id))?.position ?? null;
+  }
+
+  private dragPlane(e: PointerEvent, pos: Vec3, alt: boolean): { plane: Plane; offset: Vector3 } {
+    const p = new Vector3(pos.x, pos.y, pos.z);
+    let plane: Plane;
+    if (alt) {
+      const n = this.scene.camera.getWorldDirection(new Vector3()).setY(0);
+      if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
+      plane = new Plane().setFromNormalAndCoplanarPoint(n.normalize(), p);
+    } else {
+      plane = new Plane(UP, -pos.y);
+    }
+    const hit = this.rayPlane(e, plane);
+    return { plane, offset: hit ? p.sub(hit) : new Vector3() };
+  }
+
+  private startObjectDrag(e: PointerEvent, id: string): void {
+    const doc = this.editor.room();
+    const pos = this.objectPosition(doc, id);
+    if (!pos) return;
+    this.editor.beginGesture();
+    this.state = {
+      kind: 'object',
+      pointerId: e.pointerId,
+      id,
+      original: doc,
+      startPos: pos,
+      alt: e.altKey,
+      moved: false,
+      ...this.dragPlane(e, pos, e.altKey),
+    };
+  }
+
+  private readonly onMove = (e: PointerEvent): void => {
+    const s = this.state;
+    if (s.kind === 'wall') return this.moveWallDrag(e, s);
+    if (s.kind === 'object') return this.moveObjectDrag(e, s);
+    if (s.kind === 'corner') return this.moveCornerDrag(e, s);
+    if (e.buttons === 0) this.updateHover(e);
+  };
+
+  private moveWallDrag(e: PointerEvent, s: WallDrag): void {
+    const p = this.rayPlane(e, s.plane);
+    if (!p) return;
+    const raw = p.clone().sub(s.startHit).dot(s.normal);
+    if (!s.start) {
+      // Connectors are only inserted once the wall actually moves.
+      if (Math.abs(raw) < s.original.snapStep / 2) return;
+      const start = beginWallDrag(s.original, s.wallId);
+      if (isRejection(start)) return;
+      s.start = start;
+    }
+    const r = moveWall(s.start.doc, s.wallId, raw);
+    s.applied = r.appliedD;
+    this.editor.preview(r.doc);
+  }
+
+  private moveObjectDrag(e: PointerEvent, s: ObjectDrag): void {
+    if (e.altKey !== s.alt) {
+      const current = this.objectPosition(this.editor.room(), s.id) ?? s.startPos;
+      Object.assign(s, { alt: e.altKey }, this.dragPlane(e, current, e.altKey));
+    }
+    const p = this.rayPlane(e, s.plane);
+    if (!p) return;
+    const doc = this.editor.room();
+    const step = doc.snapStep;
+    const cur = this.objectPosition(doc, s.id) ?? s.startPos;
+    const target = p.add(s.offset);
+    const pos: Vec3 = s.alt
+      ? { x: cur.x, y: Math.max(0, snap(target.y, step)), z: cur.z }
+      : { x: snap(target.x, step), y: cur.y, z: snap(target.z, step) };
+    if (pos.x === cur.x && pos.y === cur.y && pos.z === cur.z) return;
+    const next = moveObject(s.original, s.id, pos);
+    if (isRejection(next)) return;
+    s.moved = pos.x !== s.startPos.x || pos.y !== s.startPos.y || pos.z !== s.startPos.z;
+    this.editor.preview(next);
+  }
+
+  private readonly onUp = (e: PointerEvent): void => {
+    const s = this.state;
+    if (s.kind === 'wall') {
+      if (!s.start || s.applied === 0) {
+        this.editor.cancelGesture();
+      } else {
+        const end = endWallDrag(this.editor.room(), s.wallId, this.editor.sliceLinks());
+        this.editor.endGesture(end.doc);
+        this.editor.setSliceLinks(end.sliceLinks);
+        this.editor.select({ kind: 'wall', id: end.wallId });
+      }
+      this.endDrag(e.pointerId);
+    } else if (s.kind === 'object') {
+      if (s.moved) this.editor.endGesture();
+      else this.editor.cancelGesture();
+      this.endDrag(e.pointerId);
+    } else if (s.kind === 'corner') {
+      if (s.moved) this.editor.endGesture();
+      else this.editor.cancelGesture();
+      this.editor.select({ kind: 'corner', id: s.id });
+      this.endDrag(e.pointerId);
+    } else if (s.kind === 'click') {
+      this.state = { kind: 'idle' };
+      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > CLICK_TOLERANCE_PX) return;
+      this.editor.select(s.hit ? { kind: s.hit.kind, id: s.hit.id } : null);
+    }
+  };
+
+  private readonly onCancel = (e: PointerEvent): void => {
+    if (this.dragging) {
+      this.editor.cancelGesture();
+      this.endDrag(e.pointerId);
+    }
+    this.state = { kind: 'idle' };
+  };
+
+  private readonly onLeave = (): void => {
+    if (!this.dragging) this.scene.setHover(null);
+    this.scene.setProbe(null);
+  };
+
+  private endDrag(pointerId?: number): void {
+    if (pointerId !== undefined && this.canvas.hasPointerCapture(pointerId)) {
+      this.canvas.releasePointerCapture(pointerId);
+    }
+    this.state = { kind: 'idle' };
+    if (this.scene.controls) this.scene.controls.enabled = true;
+  }
+
+  private updateHover(e: PointerEvent): void {
+    const mode = this.editor.mode();
+    if (mode === 'results') {
+      const hit = this.pickReceiver(e);
+      this.scene.setHover(hit?.id ?? null);
+      this.canvas.style.cursor = hit ? 'pointer' : '';
+      const p = this.rayPlane(e, new Plane(UP, -this.scene.probeHeight));
+      this.scene.setProbe(p && { x: p.x, z: p.z, px: e.offsetX, py: e.offsetY });
+      return;
+    }
+    if (mode !== 'edit') {
+      this.scene.setHover(null);
+      this.canvas.style.cursor = '';
+      return;
+    }
+    if (this.editor.placement()) {
+      this.scene.setHover(null);
+      this.canvas.style.cursor = 'crosshair';
+      return;
+    }
+    const hit = this.pickAt(e);
+    this.scene.setHover(hit?.id ?? null);
+    const selected = hit && !this.editor.readOnly() && this.editor.selection()?.id === hit.id;
+    let cursor = '';
+    if (hit?.kind === 'wall') {
+      const n = hit.intersection.object.userData['normal'] as { x: number; z: number };
+      cursor = selected ? (Math.abs(n.x) > Math.abs(n.z) ? 'ew-resize' : 'ns-resize') : 'pointer';
+    } else if (hit?.kind === 'corner') {
+      cursor = 'move';
+    } else if (hit?.kind === 'source' || hit?.kind === 'receiver') {
+      cursor = selected ? 'move' : 'pointer';
+    } else if (hit) {
+      cursor = 'pointer';
+    }
+    this.canvas.style.cursor = cursor;
+  }
+
+  // --- Cardioid aim gizmo (TransformControls, rotate mode) ---
+
+  private setupGizmo(): void {
+    const gizmo = this.scene.gizmo;
+    if (!gizmo) return;
+    gizmo.addEventListener('mouseDown', () => {
+      this.editor.beginGesture();
+      this.gizmoStart = this.editor.room();
+    });
+    gizmo.addEventListener('objectChange', () => {
+      const sel = this.editor.selection();
+      const aim = gizmo.object;
+      if (!this.gizmoStart || sel?.kind !== 'source' || !aim) return;
+      const q = aim.getWorldQuaternion(new Quaternion());
+      const v = new Vector3(1, 0, 0).applyQuaternion(q);
+      const yawDeg = (Math.atan2(v.z, v.x) * 180) / Math.PI;
+      const pitchDeg = (Math.asin(Math.max(-1, Math.min(1, v.y))) * 180) / Math.PI;
+      const next = updateSource(this.gizmoStart, sel.id, { yawDeg, pitchDeg });
+      if (!isRejection(next)) this.editor.preview(next);
+    });
+    gizmo.addEventListener('mouseUp', () => {
+      this.gizmoStart = null;
+      this.editor.endGesture();
+    });
+  }
+}

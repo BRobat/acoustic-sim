@@ -1,0 +1,56 @@
+@if (receiver(); as r) {
+  <section class="flex h-80 flex-col border-t border-slate-700 bg-slate-900" aria-label="Receiver results">
+    <header class="flex items-center gap-3 border-b border-slate-800 px-4 py-2">
+      <h2 class="text-sm font-semibold">{{ r.name }}</h2>
+      <div class="flex gap-1" role="tablist">
+        @for (t of tabs; track t.id) {
+          <button
+            class="rounded px-2 py-0.5 text-xs"
+            role="tab"
+            [attr.aria-selected]="tab() === t.id"
+            [class]="tab() === t.id ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+            (click)="tab.set(t.id)"
+          >
+            {{ t.label }}
+          </button>
+        }
+      </div>
+      @if (tab() === 'echogram' || tab() === 'decay') {
+        <span class="text-xs text-slate-400">{{ bandText() }}</span>
+      }
+      <button class="ml-auto text-slate-400 hover:text-slate-100" aria-label="Close" (click)="editor.select(null)">✕</button>
+    </header>
+    <div class="min-h-0 flex-1 overflow-auto p-2">
+      @if (error(); as e) {
+        <p class="p-2 text-sm text-red-300">{{ e }}</p>
+      } @else if (tab() === 'metrics') {
+        <table class="w-full max-w-2xl text-left text-xs tabular-nums">
+          <thead class="text-slate-400">
+            <tr>
+              <th class="px-2 py-1">Metric</th>
+              <th class="px-2 py-1">Band</th>
+              <th class="px-2 py-1" [style.color]="colour('Geometric')">Rays</th>
+              <th class="px-2 py-1" [style.color]="colour('Wave')">FDTD</th>
+              <th class="px-2 py-1" title="FDTD − Rays">Δ</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.metric + row.band) {
+              <tr class="border-t border-slate-800">
+                <td class="px-2 py-1">{{ row.label }}</td>
+                <td class="px-2 py-1 text-slate-400">{{ row.band }}</td>
+                <td class="px-2 py-1">{{ value(row.metric, row.rays) }}</td>
+                <td class="px-2 py-1">{{ value(row.metric, row.fdtd) }}</td>
+                <td class="px-2 py-1 text-slate-300">{{ delta(row.metric, row.fdtd, row.rays) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else if (plot().length) {
+        <app-plot [series]="plot()" [xLabel]="'Time (ms)'" [yLabel]="yLabel()" />
+      } @else {
+        <p class="p-2 text-sm text-slate-400">{{ loading() ? 'Loading…' : emptyText() }}</p>
+      }
+    </div>
+  </section>
+}

@@ -45,4 +45,34 @@ public static class PolygonMath
         double px = a.X + t * dx - x, pz = a.Z + t * dz - z;
         return Math.Sqrt(px * px + pz * pz);
     }
+
+    /// <summary>True when the wall a→b runs along x or along z (within <paramref name="eps"/> metres).</summary>
+    public static bool IsAxisAligned(Vertex a, Vertex b, double eps = 1e-6) =>
+        Math.Abs(b.X - a.X) <= eps || Math.Abs(b.Z - a.Z) <= eps;
+
+    /// <summary>True when at least one wall of the loop is not axis-aligned.</summary>
+    public static bool HasAngledWalls(IReadOnlyList<Vertex> v) =>
+        Enumerable.Range(0, v.Count).Any(i => !IsAxisAligned(v[i], v[(i + 1) % v.Count]));
+
+    /// <summary>
+    /// z-component of (b − a) × (c − a): positive when c lies to the left of a→b, 0 when the three are on one line.
+    /// </summary>
+    public static double Cross(Vertex a, Vertex b, Vertex c) =>
+        (b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X);
+
+    /// <summary>
+    /// True when the segments a→b and c→d share at least one point (crossing, touching or overlapping), at any angle.
+    /// <paramref name="eps"/> is a distance in metres: points closer than that count as touching.
+    /// </summary>
+    public static bool SegmentsIntersectOrTouch(Vertex a, Vertex b, Vertex c, Vertex d, double eps = 1e-6)
+    {
+        // Touching (an end point on the other segment) also covers collinear overlaps.
+        if (DistanceToSegment(a, b, c.X, c.Z) <= eps || DistanceToSegment(a, b, d.X, d.Z) <= eps
+            || DistanceToSegment(c, d, a.X, a.Z) <= eps || DistanceToSegment(c, d, b.X, b.Z) <= eps)
+            return true;
+
+        // A proper crossing: c and d lie strictly on opposite sides of a→b, and a and b on opposite sides of c→d.
+        double d1 = Cross(a, b, c), d2 = Cross(a, b, d), d3 = Cross(c, d, a), d4 = Cross(c, d, b);
+        return (d1 > 0) != (d2 > 0) && (d3 > 0) != (d4 > 0);
+    }
 }

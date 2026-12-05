@@ -8,11 +8,11 @@ public static class ErrorCodes
     public const string InvalidSnapStep = "geometry.invalid_snap_step";
     public const string TooFewVertices = "geometry.too_few_vertices";
     public const string WallCountMismatch = "geometry.wall_count_mismatch";
-    public const string NotRectilinear = "geometry.not_rectilinear";
     public const string WallTooShort = "geometry.wall_too_short";
     public const string OffGrid = "geometry.off_grid";
     public const string SelfIntersection = "geometry.self_intersection";
     public const string Orientation = "geometry.orientation";
+    public const string HoleOutside = "geometry.hole_outside";
     public const string HeightOutOfRange = "geometry.height_out_of_range";
     public const string TooLarge = "geometry.too_large";
     public const string PanelsNotSupported = "geometry.panels_not_supported";

@@ -1,0 +1,77 @@
+@if (source(); as s) {
+  <section class="panel-section">
+    <h2 class="panel-title">Source</h2>
+    <label class="block">
+      <span class="field-label">Name</span>
+      <input class="input" [value]="s.name" (change)="patch({ name: $any($event.target).value })" />
+    </label>
+  </section>
+  <section class="panel-section">
+    <app-position-fields [id]="s.id" [position]="s.position" />
+  </section>
+  <section class="panel-section">
+    <span class="field-label">Pattern</span>
+    <div class="flex gap-1">
+      @for (p of patterns; track p) {
+        <button class="btn flex-1" [class.btn-active]="s.pattern === p" (click)="patch({ pattern: p })">
+          {{ p }}
+        </button>
+      }
+    </div>
+    @if (s.pattern === 'Cardioid') {
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <app-number-field
+          label="Yaw"
+          unit="°"
+          [value]="s.yawDeg"
+          [step]="5"
+          [decimals]="1"
+          (commit)="patch({ yawDeg: $event })"
+        />
+        <app-number-field
+          label="Pitch"
+          unit="°"
+          [value]="s.pitchDeg"
+          [step]="5"
+          [min]="-90"
+          [max]="90"
+          [decimals]="1"
+          (commit)="patch({ pitchDeg: $event })"
+        />
+      </div>
+      <p class="mt-2 text-xs text-slate-400">Or use the rotate gizmo in the view.</p>
+    }
+  </section>
+  <section class="panel-section">
+    <app-number-field
+      label="Overall level (Lw)"
+      unit="dB"
+      [value]="s.level.overallDb"
+      [step]="1"
+      [decimals]="1"
+      (commit)="patch({ level: { overallDb: $event } })"
+    />
+    <span class="field-label mt-3">Spectrum</span>
+    <select class="input" [value]="s.level.spectrum" (change)="patch({ level: { spectrum: $any($event.target).value } })">
+      @for (k of spectra; track k) {
+        <option [value]="k" [selected]="s.level.spectrum === k">{{ k }}</option>
+      }
+    </select>
+    @if (s.level.spectrum === 'Custom' && s.level.bandsDb; as bandsDb) {
+      <div class="mt-2 grid grid-cols-3 gap-2">
+        @for (b of bands; track b; let i = $index) {
+          <app-number-field
+            [label]="(b >= 1000 ? b / 1000 + 'k' : b) + ' Hz'"
+            [value]="bandsDb[i]"
+            [step]="1"
+            [decimals]="1"
+            (commit)="setBand(bandsDb, i, $event)"
+          />
+        }
+      </div>
+    }
+  </section>
+  <section class="panel-section">
+    <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete source <kbd class="text-xs text-slate-400">Del</kbd></button>
+  </section>
+}

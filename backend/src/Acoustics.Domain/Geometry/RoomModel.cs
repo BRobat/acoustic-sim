@@ -6,7 +6,8 @@ public enum SurfaceKind { Wall, Floor, Ceiling }
 
 /// <summary>
 /// A flat surface of the room with its material. <see cref="Polygon"/> is the corner list (a rectangle for a wall),
-/// <see cref="Normal"/> points into the room (spec §3.3).
+/// <see cref="Normal"/> points into the room, towards the air (spec §3.3). For a column's wall that is away from
+/// the column. <see cref="Holes"/> are the polygons cut out of the floor and ceiling by columns (empty for walls).
 /// </summary>
 public sealed record Surface(
     string Id,
@@ -15,13 +16,18 @@ public sealed record Surface(
     Vec3 Normal,
     double Area,
     IReadOnlyList<double> Absorption,
-    double Scattering);
+    double Scattering,
+    IReadOnlyList<IReadOnlyList<Vec3>>? Holes = null)
+{
+    public IReadOnlyList<IReadOnlyList<Vec3>> Holes { get; init; } = Holes ?? [];
+}
 
 /// <summary>The solver-ready form of a validated geometry: surfaces plus derived values (spec §3.3).</summary>
 public sealed class RoomModel
 {
     public required IReadOnlyList<Surface> Surfaces { get; init; }
     public required double Height { get; init; }
+    /// <summary>Floor area without the columns (outer loop minus holes), in m².</summary>
     public required double FloorArea { get; init; }
 
     /// <summary>V = floor area × height, in m³.</summary>
@@ -42,27 +48,26 @@ public sealed class RoomModel
     /// </summary>
     public static RoomModel Build(RoomGeometry g, IReadOnlyDictionary<string, MaterialProps> materials)
     {
-        var surfaces = new List<Surface>(g.Walls.Count + 2);
-        int n = g.Vertices.Count;
+        var surfaces = new List<Surface>();
         double h = g.Height;
 
-        for (int i = 0; i < n; i++)
+        // Outer walls first, then the columns' walls. The same formula gives the normal towards the air for both:
+        // the air is on the left of every wall (outer loop counter-clockwise, holes clockwise).
+        foreach (var (a, b, wall) in g.WallSegments())
         {
-            var a = g.Vertices[i];
-            var b = g.Vertices[(i + 1) % n];
             double dx = b.X - a.X, dz = b.Z - a.Z;
             double length = Math.Sqrt(dx * dx + dz * dz);
-            // Inward normal of edge a→b for a loop with positive signed area: (−dz, 0, dx) / length.
+            // Inward normal of edge a→b: (−dz, 0, dx) / length.
             var normal = new Vec3(-dz / length, 0, dx / length);
             var corners = new[] { new Vec3(a.X, 0, a.Z), new Vec3(b.X, 0, b.Z), new Vec3(b.X, h, b.Z), new Vec3(a.X, h, a.Z) };
-            surfaces.Add(Make(g.Walls[i], SurfaceKind.Wall, corners, normal, length * h, materials));
+            surfaces.Add(Make(wall, SurfaceKind.Wall, corners, normal, length * h, materials));
         }
 
-        double floorArea = Math.Abs(PolygonMath.SignedArea(g.Vertices));
-        var floor = g.Vertices.Select(v => new Vec3(v.X, 0, v.Z)).ToArray();
-        var ceiling = g.Vertices.Select(v => new Vec3(v.X, h, v.Z)).ToArray();
-        surfaces.Add(Make(g.Floor, SurfaceKind.Floor, floor, Vec3.UnitY, floorArea, materials));
-        surfaces.Add(Make(g.Ceiling, SurfaceKind.Ceiling, ceiling, -Vec3.UnitY, floorArea, materials));
+        double floorArea = g.FloorArea();
+        Vec3[] AtHeight(IReadOnlyList<Vertex> loop, double y) => loop.Select(v => new Vec3(v.X, y, v.Z)).ToArray();
+        IReadOnlyList<Vec3>[] HolesAt(double y) => g.Holes.Select(hole => (IReadOnlyList<Vec3>)AtHeight(hole.Vertices, y)).ToArray();
+        surfaces.Add(Make(g.Floor, SurfaceKind.Floor, AtHeight(g.Vertices, 0), Vec3.UnitY, floorArea, materials) with { Holes = HolesAt(0) });
+        surfaces.Add(Make(g.Ceiling, SurfaceKind.Ceiling, AtHeight(g.Vertices, h), -Vec3.UnitY, floorArea, materials) with { Holes = HolesAt(h) });
 
         double total = surfaces.Sum(s => s.Area);
         var absorptionArea = new double[Bands.Count];

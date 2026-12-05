@@ -1,0 +1,22 @@
+<div class="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col gap-2" aria-live="polite">
+  @for (t of toasts.toasts(); track t.id) {
+    <div
+      class="pointer-events-auto flex max-w-sm items-start gap-3 rounded-md px-4 py-2 text-sm shadow-lg"
+      [class]="
+        t.kind === 'error'
+          ? 'bg-red-700 text-white'
+          : t.kind === 'success'
+            ? 'bg-emerald-700 text-white'
+            : 'bg-slate-700 text-slate-100'
+      "
+    >
+      <span class="flex-1">{{ t.message }}</span>
+      @if (t.action; as a) {
+        <button class="font-semibold underline underline-offset-2 hover:no-underline" (click)="act(t.id, a.run)">
+          {{ a.label }}
+        </button>
+      }
+      <button class="opacity-70 hover:opacity-100" (click)="toasts.dismiss(t.id)" aria-label="Dismiss">✕</button>
+    </div>
+  }
+</div>

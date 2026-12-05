@@ -84,6 +84,7 @@ public sealed class GeometricSolver : ISolver
         var metadata = new ResultMetadata(
             JobId: Guid.Empty,
             Method: Method,
+            ApproximateGeometry: false, // surfaces are used exactly
             BandsHz: Bands.CentersHz,
             ValidBands: valid,
             ValidUpToHz: Bands.CentersHz[^1],

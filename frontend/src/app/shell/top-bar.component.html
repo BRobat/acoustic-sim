@@ -1,0 +1,106 @@
+<a class="text-sm font-semibold tracking-tight text-sky-400 hover:text-sky-300" routerLink="/rooms" title="All rooms">
+  ← Rooms
+</a>
+<input
+  #name
+  class="input w-48 border-transparent bg-transparent hover:border-slate-600"
+  aria-label="Room name"
+  [maxLength]="maxName"
+  [value]="store.roomName()"
+  [disabled]="session.status() !== 'ready'"
+  (change)="rename(name)"
+  (keydown.enter)="name.blur()"
+/>
+@let versions = session.versions();
+@if (versions.length) {
+  <select
+    class="input w-auto py-1 text-xs"
+    aria-label="Version"
+    title="View an older version (read-only)"
+    (change)="viewVersion($any($event.target))"
+  >
+    @for (v of versions; track v.versionNo) {
+      <option [value]="v.versionNo" [selected]="v.versionNo === store.versionNo()">
+        v{{ v.versionNo }}{{ v.versionNo === session.latestVersionNo() ? ' (latest)' : '' }} ·
+        {{ v.createdAt | date: 'short' }}
+      </option>
+    }
+  </select>
+}
+
+<nav class="ml-2 flex rounded-md border border-slate-700 p-0.5" aria-label="Mode">
+  @for (m of modes; track m.id) {
+    <button
+      class="rounded px-3 py-1 text-sm"
+      [class]="store.mode() === m.id ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+      [attr.aria-pressed]="store.mode() === m.id"
+      (click)="setMode(m.id)"
+    >
+      {{ m.label }}
+    </button>
+  }
+</nav>
+
+@if (store.mode() === 'edit' && !store.readOnly()) {
+  <div class="ml-2 flex items-center gap-1">
+    <button class="btn" title="Undo (Ctrl/Cmd+Z)" [disabled]="!store.canUndo()" (click)="store.undo()">↶</button>
+    <button class="btn" title="Redo (Shift+Ctrl/Cmd+Z)" [disabled]="!store.canRedo()" (click)="store.redo()">↷</button>
+    <span class="mx-1 h-5 w-px bg-slate-700"></span>
+    <button
+      class="btn"
+      [class.btn-active]="store.placement() === 'source'"
+      title="Click on the floor to place a source"
+      (click)="togglePlacement('source')"
+    >
+      + Source
+    </button>
+    <button
+      class="btn"
+      [class.btn-active]="store.placement() === 'receiver'"
+      title="Click on the floor to place a receiver"
+      (click)="togglePlacement('receiver')"
+    >
+      + Receiver
+    </button>
+  </div>
+}
+
+<div class="relative ml-auto flex items-center gap-3">
+  @if (store.dirty() && !store.readOnly()) {
+    <span class="text-xs text-slate-400">Unsaved changes</span>
+  }
+  @if (!store.readOnly()) {
+    <button
+      class="btn btn-primary"
+      [disabled]="!session.canSave()"
+      [title]="session.saveBlockedReason() ?? 'Save as a new version (Ctrl/Cmd+S)'"
+      (click)="session.save()"
+    >
+      {{ session.saving() ? 'Saving…' : 'Save' }}
+    </button>
+  }
+  @let issues = store.blockingIssues();
+  <button
+    class="btn"
+    [class]="issues.length ? 'border-red-500 text-red-300' : 'text-emerald-300'"
+    [attr.aria-expanded]="issuesOpen()"
+    (click)="issuesOpen.set(!issuesOpen())"
+  >
+    {{ issues.length ? issues.length + (issues.length === 1 ? ' issue' : ' issues') : '✓ Valid' }}
+  </button>
+  @if (issuesOpen() && issues.length) {
+    <ul
+      class="absolute top-full right-0 z-30 mt-2 max-h-80 w-80 overflow-auto rounded-md border border-slate-600 bg-slate-800 py-1 shadow-xl"
+    >
+      @for (i of issues; track $index) {
+        <li>
+          <button class="w-full px-3 py-2 text-left text-sm hover:bg-slate-700" (click)="focusIssue(i)">
+            <span class="block text-red-300">{{ i.message }}</span>
+            <span class="block text-xs text-slate-500">{{ i.code }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+  <app-user-menu />
+</div>

@@ -6,10 +6,15 @@ namespace Acoustics.Domain.Results;
 /// <summary>
 /// Result metadata of one job (spec §8.1): small JSON that describes the metrics and the binary blobs.
 /// Stored as jsonb in <c>simulation_results.metadata</c> and returned as-is by <c>GET …/result</c>.
+/// <para>
+/// <see cref="ApproximateGeometry"/>: true when the wave grid had to approximate an angled wall with a staircase.
+/// Metadata stored before this field existed has no such key and reads as false.
+/// </para>
 /// </summary>
 public sealed record ResultMetadata(
     Guid JobId,
     SimulationMethod Method,
+    bool ApproximateGeometry,
     IReadOnlyList<double> BandsHz,
     IReadOnlyList<bool> ValidBands,
     double ValidUpToHz,

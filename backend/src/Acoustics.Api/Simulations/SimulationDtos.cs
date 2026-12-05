@@ -22,7 +22,8 @@ public sealed record OverridesRequest(
 public sealed record EstimateResponse(WaveEstimateDto? Wave, GeometricEstimateDto? Geometric, IReadOnlyList<string> Warnings);
 
 public sealed record WaveEstimateDto(
-    double GridDx, long Cells, double MemoryMb, long Steps, double EstSeconds, double ValidUpToHz, bool WithinLimits);
+    double GridDx, long Cells, double MemoryMb, long Steps, double EstSeconds, double ValidUpToHz, bool ApproximateGeometry,
+    bool WithinLimits);
 
 public sealed record GeometricEstimateDto(int Rays, long IsmImages, double EstSeconds, bool WithinLimits);
 

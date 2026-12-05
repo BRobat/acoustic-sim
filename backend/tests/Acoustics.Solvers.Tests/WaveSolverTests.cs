@@ -101,24 +101,33 @@ public sealed class WaveSolverTests
     [Theory]
     [InlineData("box")]
     [InlineData("L")]
+    [InlineData("angled")]
+    [InlineData("column")]
     public void P7_wave_and_ray_methods_agree_at_500_Hz_and_1_kHz(string shape)
     {
-        (double, double)[] points = shape == "box" ? [(0, 0), (4, 0), (4, 3), (0, 3)] : [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)];
+        (double, double)[] points = shape switch
+        {
+            "box" or "column" => [(0, 0), (4, 0), (4, 3), (0, 3)],
+            "L" => [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)],
+            _ => [(0, 0), (4, 0), (4, 2), (2, 4), (0, 4)], // one wall at 45°: a staircase on the wave grid
+        };
         var rng = new Random(1);
         var receivers = new List<Vec3>();
-        var plan = TestRooms.FromPoints(points, "m").Vertices;
+        RoomGeometry WithShape(RoomGeometry g) => shape == "column" ? g.WithColumn(TestRooms.Square(2.4, 1.4, 0.6), "m") : g;
+        var plan = WithShape(TestRooms.FromPoints(points, "m"));
         while (receivers.Count < 20)
         {
             var p = new Vec3(0.4 + 3.2 * rng.NextDouble(), 0.4 + 1.7 * rng.NextDouble(), 0.4 + 3.2 * rng.NextDouble());
-            double wall = plan.Select((a, i) => PolygonMath.DistanceToSegment(a, plan[(i + 1) % plan.Count], p.X, p.Z)).Min();
-            if (PolygonMath.Contains(plan, p.X, p.Z) && wall > 0.4 && (p - new Vec3(1.1, 1.3, 0.9)).Length() > 0.8) receivers.Add(p);
+            if (plan.IsInside(p.X, p.Z) && plan.DistanceToWalls(p.X, p.Z) > 0.4 && (p - new Vec3(1.1, 1.3, 0.9)).Length() > 0.8) receivers.Add(p);
         }
-        var g = Room(points, 2.5, 0.1, new Vec3(1.1, 1.3, 0.9), [.. receivers]);
+        var g = WithShape(Room(points, 2.5, 0.1, new Vec3(1.1, 1.3, 0.9), [.. receivers]));
         var input = Input(g, alpha: 0.1, scattering: 0.1, fGrid: 1500, ir: 1.0);
         var rays = new Geometric.GeometricSolver().Run(input, new Progress<SolverProgress>(), CancellationToken.None).Metadata;
         var wave = Solve(input).Metadata;
 
         Assert.Equal([true, true, true, true, false, false], wave.ValidBands); // 975 Hz counts as "1 kHz valid"
+        Assert.Equal(shape == "angled", wave.ApproximateGeometry);
+        Assert.False(rays.ApproximateGeometry);
         foreach (int b in new[] { 2, 3 })
         {
             double t = wave.Receivers.Average(r => r.Bands.T30[b]!.Value) / rays.Receivers.Average(r => r.Bands.T30[b]!.Value);

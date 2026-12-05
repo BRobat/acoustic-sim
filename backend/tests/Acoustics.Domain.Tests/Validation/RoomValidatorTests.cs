@@ -25,6 +25,25 @@ public sealed class RoomValidatorTests
     [Fact]
     public void L_shaped_room_is_valid() => Assert.Empty(Validate(TestRooms.LShape()));
 
+    [Fact] // G1, G2 removed: a triangle with an angled wall
+    public void Triangle_is_valid() => Assert.Empty(Validate(TestRooms.FromPoints([(0, 0), (6, 0), (0, 4)])));
+
+    [Fact] // angled walls (2026-12-04)
+    public void Room_with_angled_walls_is_valid()
+    {
+        // A trapezoid-ish room: w-3 runs at 45°, w-4 at a shallow angle.
+        var g = TestRooms.FromPoints([(0, 0), (6, 0), (6, 2), (4, 4), (0, 4.3)]);
+        Assert.Empty(Validate(g));
+    }
+
+    [Fact] // G5: no minimum angle between neighbours
+    public void Sharp_corner_is_allowed()
+    {
+        // The corner at (6,0) is only about 9.5°. (The default receiver lies outside this thin room; only geometry matters here.)
+        var g = TestRooms.FromPoints([(0, 0), (6, 0), (0, 1)]);
+        Assert.DoesNotContain(Validate(g), e => e.Code.StartsWith("geometry.", StringComparison.Ordinal));
+    }
+
     [Fact] // G8
     public void Collinear_consecutive_walls_are_allowed()
     {
@@ -35,9 +54,9 @@ public sealed class RoomValidatorTests
     // ── Geometry ─────────────────────────────────────────────────
 
     [Fact] // G1
-    public void Fewer_than_four_vertices_is_rejected()
+    public void Fewer_than_three_vertices_is_rejected()
     {
-        var g = TestRooms.FromPoints([(0, 0), (6, 0), (0, 4)]);
+        var g = TestRooms.FromPoints([(0, 0), (6, 0)]);
         Single(Validate(g), ErrorCodes.TooFewVertices);
     }
 
@@ -49,15 +68,6 @@ public sealed class RoomValidatorTests
         Single(Validate(g), ErrorCodes.WallCountMismatch);
     }
 
-    [Fact] // G2
-    public void Diagonal_wall_is_rejected()
-    {
-        var g = TestRooms.FromPoints([(0, 0), (6, 0), (6, 4), (1, 5), (0, 4)]);
-        var errors = Validate(g);
-        Assert.Equal(["w-3"], Assert.Single(errors, e => e.Code == ErrorCodes.NotRectilinear && e.Ids.Contains("w-3")).Ids);
-        Assert.Contains(errors, e => e.Code == ErrorCodes.NotRectilinear && e.Ids.Contains("w-4"));
-    }
-
     [Fact] // G3
     public void Wall_shorter_than_snap_step_is_rejected()
     {
@@ -65,6 +75,15 @@ public sealed class RoomValidatorTests
         var g = TestRooms.FromPoints([(0, 0), (6, 0), (6, 0), (6, 4), (0, 4)]);
         var error = Single(Validate(g), ErrorCodes.WallTooShort);
         Assert.Equal(["w-2"], error.Ids);
+    }
+
+    [Fact] // G3 uses the true length, not dx + dz
+    public void Short_angled_wall_is_rejected()
+    {
+        // w-1 from (0,0) to (0.06,0.06): dx + dz = 0.12 but the length is only 0.085 (< 0.1). Off the grid, so G4 fires too.
+        var g = TestRooms.FromPoints([(0, 0), (0.06, 0.06), (6, 0.06), (6, 4), (0, 4)]);
+        var error = Single(Validate(g), ErrorCodes.WallTooShort);
+        Assert.Equal(["w-1"], error.Ids);
     }
 
     [Fact] // G4
@@ -90,6 +109,31 @@ public sealed class RoomValidatorTests
         // Two lobes pinched together at (3,3).
         var g = TestRooms.FromPoints([(0, 0), (3, 0), (3, 3), (6, 3), (6, 6), (3, 6), (3, 3), (0, 3)]);
         Assert.Contains(Validate(g), e => e.Code == ErrorCodes.SelfIntersection);
+    }
+
+    [Fact] // G5: angled walls crossing (a bow tie)
+    public void Crossing_angled_walls_are_rejected()
+    {
+        // w-2 (4,0)→(0,4) and w-4 (4,4)→(0,0) cross at (2,2).
+        var g = TestRooms.FromPoints([(0, 0), (4, 0), (0, 4), (4, 4)]);
+        Assert.Contains(Validate(g), e => e.Code == ErrorCodes.SelfIntersection && e.Ids.SequenceEqual(["w-2", "w-4"]));
+    }
+
+    [Fact] // G5: a corner touching a non-adjacent angled wall
+    public void Corner_touching_an_angled_wall_is_rejected()
+    {
+        // The corner (2,2) lies on w-1, which runs from (0,0) to (4,4).
+        var g = TestRooms.FromPoints([(0, 0), (4, 4), (0, 4), (2, 2), (0, 3)]);
+        Assert.Contains(Validate(g), e => e.Code == ErrorCodes.SelfIntersection && e.Ids.Contains("w-1"));
+    }
+
+    [Fact] // G5: angled walls that only come close are fine
+    public void Angled_walls_whose_boxes_overlap_but_do_not_touch_are_allowed()
+    {
+        // w-4 (5,4)→(1,1) and w-6 (1,4)→(0,4) are not neighbours. Their bounding boxes meet at (1,4), which the old
+        // axis-aligned box test treated as touching, but the walls are 2.4 m apart.
+        var g = TestRooms.FromPoints([(0, 0), (6, 0), (6, 4), (5, 4), (1, 1), (1, 4), (0, 4)]);
+        Assert.DoesNotContain(Validate(g), e => e.Code.StartsWith("geometry.", StringComparison.Ordinal));
     }
 
     [Fact] // G5: a wall folding back onto its neighbour
@@ -133,7 +177,18 @@ public sealed class RoomValidatorTests
     [Fact]
     public void Unsupported_schema_version_is_rejected()
     {
-        var g = TestRooms.Rectangle() with { SchemaVersion = 2 };
+        var g = TestRooms.Rectangle() with { SchemaVersion = 3 };
+        Single(Validate(g), ErrorCodes.UnsupportedSchemaVersion);
+    }
+
+    [Fact] // X1: v2 without holes is fine too
+    public void Schema_version_2_without_holes_is_valid() =>
+        Assert.Empty(Validate(TestRooms.Rectangle() with { SchemaVersion = 2 }));
+
+    [Fact] // X1: holes need v2
+    public void Holes_in_a_version_1_document_are_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(3, 1, 1)) with { SchemaVersion = 1 };
         Single(Validate(g), ErrorCodes.UnsupportedSchemaVersion);
     }
 
@@ -155,7 +210,133 @@ public sealed class RoomValidatorTests
         Single(Validate(g), ErrorCodes.InvalidSnapStep);
     }
 
-    // ── Placement (S1) ──────────────────────────────────────────
+    // ── Columns (holes, schema version 2) ────────────────────────
+
+    [Fact]
+    public void Room_with_a_column_is_valid()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(3, 1, 1));
+        Assert.Empty(Validate(g));
+    }
+
+    [Fact]
+    public void Room_with_an_angled_column_is_valid()
+    {
+        // A diamond: every wall at 45°.
+        var g = TestRooms.Rectangle().WithColumn([(4, 1), (3.5, 1.5), (4, 2), (4.5, 1.5)]);
+        Assert.Empty(Validate(g));
+    }
+
+    [Fact] // G1/G3/G4 per loop
+    public void Column_loop_rules_are_checked_per_loop()
+    {
+        Assert.Contains(Validate(TestRooms.Rectangle().WithColumn([(3, 1), (3, 2)])), e => e.Code == ErrorCodes.TooFewVertices);
+
+        var offGrid = TestRooms.Rectangle().WithColumn([(3, 1), (3, 2), (4.05, 2), (4.05, 1)]);
+        Assert.Equal(["c1-v-3", "c1-v-4"], Validate(offGrid).Where(e => e.Code == ErrorCodes.OffGrid).SelectMany(e => e.Ids));
+
+        var shortWall = TestRooms.Rectangle().WithColumn([(3, 1), (3, 2), (4, 2), (4, 1), (4, 1)]);
+        Assert.Equal(["c1-w-4"], Single(Validate(shortWall), ErrorCodes.WallTooShort).Ids);
+    }
+
+    [Fact] // G5 within a hole
+    public void Self_intersecting_column_is_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn([(3, 1), (3, 2), (4, 1), (4, 2)]); // a bow tie
+        Assert.Contains(Validate(g), e => e.Code == ErrorCodes.SelfIntersection && e.Ids.All(id => id.StartsWith("c1-w-")));
+    }
+
+    [Fact] // G5 across loops
+    public void Column_touching_the_outer_wall_is_rejected()
+    {
+        // The column's right side lies on w-2 (x = 6).
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(5, 1, 1));
+        var errors = Validate(g);
+        Assert.Contains(errors, e => e.Code == ErrorCodes.SelfIntersection && e.Ids.Contains("w-2") && e.Ids.Contains("c1-w-3"));
+        Assert.DoesNotContain(errors, e => e.Code == ErrorCodes.HoleOutside);
+    }
+
+    [Fact] // G5 across loops
+    public void Column_crossing_the_outer_wall_is_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(5.5, 1, 1));
+        Assert.Contains(Validate(g), e => e.Code == ErrorCodes.SelfIntersection && e.Ids.Contains("w-2"));
+    }
+
+    [Fact] // G5 across loops
+    public void Two_columns_touching_at_a_corner_are_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(3, 1, 1)).WithColumn(TestRooms.Square(4, 2, 1));
+        Assert.Contains(Validate(g), e => e.Code == ErrorCodes.SelfIntersection
+            && e.Ids.Any(id => id.StartsWith("c1-")) && e.Ids.Any(id => id.StartsWith("c2-")));
+    }
+
+    [Fact]
+    public void Column_outside_the_room_is_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(7, 1, 1));
+        var error = Single(Validate(g), ErrorCodes.HoleOutside);
+        Assert.Equal(["c1-w-1", "c1-w-2", "c1-w-3", "c1-w-4"], error.Ids);
+    }
+
+    [Fact]
+    public void Column_inside_another_column_is_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(2.5, 0.5, 3)).WithColumn(TestRooms.Square(3, 1, 1));
+        var error = Single(Validate(g), ErrorCodes.HoleOutside);
+        Assert.All(error.Ids, id => Assert.StartsWith("c2-", id));
+    }
+
+    [Fact] // G6
+    public void Counter_clockwise_column_is_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn([(3, 1), (4, 1), (4, 2), (3, 2)]);
+        var error = Single(Validate(g), ErrorCodes.Orientation);
+        Assert.Contains("c1-w-1", error.Ids);
+    }
+
+    [Fact] // X2
+    public void Column_ids_must_be_unique_across_loops()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(3, 1, 1));
+        g = g with { Holes = [g.Holes[0] with { Walls = [new SurfaceRef("w-1", "mat-concrete"), .. g.Holes[0].Walls.Skip(1)] }] };
+        Assert.Equal(["w-1"], Single(Validate(g), ErrorCodes.DuplicateId).Ids);
+    }
+
+    [Fact] // M1
+    public void Column_wall_material_must_exist()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(3, 1, 1), materialId: "mat-missing");
+        Assert.Equal(["c1-w-1", "c1-w-2", "c1-w-3", "c1-w-4"], Single(Validate(g), ErrorCodes.MaterialNotFound).Ids);
+    }
+
+    [Fact] // S1
+    public void Source_inside_a_column_is_outside_the_room()
+    {
+        // The default source stands at (1, 1.5, 1).
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(0.5, 0.5, 1));
+        Assert.Equal(["s-1"], Single(Validate(g), ErrorCodes.OutsideRoom).Ids);
+    }
+
+    [Fact] // S1: clearance includes column walls
+    public void Source_closer_than_10cm_to_a_column_is_rejected()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(1.1, 0.5, 1));
+        Assert.Empty(Validate(g)); // exactly 0.1 m
+        g = g with { Sources = [TestRooms.Source("s-1", 1.05, 1.5, 1.0)] };
+        Assert.Equal(["s-1"], Single(Validate(g), ErrorCodes.TooCloseToSurface).Ids);
+    }
+
+    [Fact] // G7: the area limit uses the floor without the columns
+    public void Floor_area_limit_excludes_columns()
+    {
+        // 40 × 25.1 = 1004 m² > 1000, minus a 2 × 2 column = 1000 m².
+        var room = TestRooms.FromPoints([(0, 0), (40, 0), (40, 25.1), (0, 25.1)]);
+        Assert.Contains(Validate(room), e => e.Code == ErrorCodes.TooLarge);
+        Assert.DoesNotContain(Validate(room.WithColumn(TestRooms.Square(20, 10, 2))), e => e.Code == ErrorCodes.TooLarge);
+    }
+
+    // ── Placement ────────────────────────────────────────────────
 
     [Fact]
     public void Source_in_the_cut_out_corner_of_an_L_is_outside()

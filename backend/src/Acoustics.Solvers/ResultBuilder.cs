@@ -22,13 +22,13 @@ internal static class ResultBuilder
             ReverbFormulas.Sabine(room, air), eyring, ReverbFormulas.SchroederFrequency(eyring, room.Volume));
     }
 
-    /// <summary>Heatmap cells inside the room: index in the full grid, and position.</summary>
+    /// <summary>Heatmap cells inside the room (not inside a column): index in the full grid, and position.</summary>
     public static List<(int Cell, Vec3 Position)> CellsInside(RoomGeometry g, HeatmapGrid grid, double height)
     {
         var cells = new List<(int, Vec3)>();
         for (int k = 0; k < grid.Nz; k++)
             for (int i = 0; i < grid.Nx; i++)
-                if (PolygonMath.Contains(g.Vertices, grid.X(i), grid.Z(k)))
+                if (g.IsInside(grid.X(i), grid.Z(k)))
                     cells.Add((k * grid.Nx + i, new Vec3(grid.X(i), height, grid.Z(k))));
         return cells;
     }

@@ -1,0 +1,19 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { EditorStore } from '../editor.store';
+import { CornerPanelComponent } from './corner-panel.component';
+import { ReceiverPanelComponent } from './receiver-panel.component';
+import { SourcePanelComponent } from './source-panel.component';
+import { RoomPanelComponent } from './room-panel.component';
+import { SurfacePanelComponent } from './surface-panel.component';
+
+/** The Edit-mode side panel: properties of the selected item, or the room. */
+@Component({
+  selector: 'app-properties-panel',
+  imports: [SurfacePanelComponent, SourcePanelComponent, ReceiverPanelComponent, RoomPanelComponent, CornerPanelComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './properties-panel.component.html',
+  styleUrl: './properties-panel.component.css',
+})
+export class PropertiesPanelComponent {
+  protected readonly store = inject(EditorStore);
+}

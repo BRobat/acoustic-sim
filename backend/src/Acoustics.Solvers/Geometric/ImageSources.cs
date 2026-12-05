@@ -32,7 +32,7 @@ public sealed class ImageSources
         _axis = Directivity.Axis(source.YawDeg, source.PitchDeg);
         _power = SourcePower.BandPowersWatts(source.Level);
         _air = Air.EnergyAttenuationPerBand(g.Environment.TemperatureC, g.Environment.HumidityPct);
-        _convex = IsConvex(g.Vertices);
+        _convex = g.Holes.Count == 0 && IsConvex(g.Vertices); // a room with a column is never convex
 
         // Images at the same position describe the same straight path. Only one of them may count per receiver:
         // a path that hits an edge exactly would otherwise be found twice (wall A then B, and B then A).
@@ -121,18 +121,20 @@ public sealed class ImageSources
             double length = edge.Length(), along = (p - a).Dot(edge) / length;
             return along >= -Eps && along <= length + Eps;
         }
-        if (PolygonMath.Contains(_g.Vertices, p.X, p.Z)) return true;
-        for (int i = 0; i < _g.Vertices.Count; i++)
-            if (PolygonMath.DistanceToSegment(_g.Vertices[i], _g.Vertices[(i + 1) % _g.Vertices.Count], p.X, p.Z) < Eps) return true;
-        return false;
+        // Floor or ceiling: the plan minus the columns, edges included.
+        return _g.IsInside(p.X, p.Z) || _g.DistanceToWalls(p.X, p.Z) < Eps;
     }
 
-    /// <summary>In a non-convex room a wall can stand between two points. Touching a wall at either end doesn't count.</summary>
+    /// <summary>
+    /// In a non-convex room (or one with columns) a wall can stand between two points. Touching a wall at either end
+    /// doesn't count.
+    /// </summary>
     private bool Blocked(Vec3 from, Vec3 to)
     {
         if (_convex) return false;
-        for (int j = 0; j < _g.Walls.Count; j++) // floor and ceiling can't block: the room is a vertical prism
+        for (int j = 0; j < _room.Surfaces.Count; j++)
         {
+            if (_room.Surfaces[j].Kind != SurfaceKind.Wall) continue; // floor and ceiling can't block: the room is a vertical prism
             double a = Height(j, from), b = Height(j, to);
             if ((a > Eps && b < -Eps || a < -Eps && b > Eps) && OnSurface(j, from + (to - from) * (a / (a - b)))) return true;
         }

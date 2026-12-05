@@ -3,7 +3,13 @@ namespace Acoustics.Domain.Geometry;
 // The geometry document stored in RoomVersion.Geometry (spec §3.2).
 // Property names map 1:1 to the camelCase JSON. Ids are frontend-generated and stable across versions.
 
-/// <summary>A whole room version: floor plan, height, surfaces' materials, sources, receivers, environment.</summary>
+/// <summary>
+/// A whole room version: floor plan, height, surfaces' materials, sources, receivers, environment.
+/// <para>
+/// The floor plan is the outer loop (<see cref="Vertices"/>/<see cref="Walls"/>, counter-clockwise) plus any number of
+/// <see cref="Holes"/> (columns: clockwise loops inside it). Holes need schema version 2; a v1 document has none.
+/// </para>
+/// </summary>
 public sealed record RoomGeometry(
     int SchemaVersion,
     double Height,
@@ -16,9 +22,32 @@ public sealed record RoomGeometry(
     IReadOnlyList<SoundSource> Sources,
     IReadOnlyList<Receiver> Receivers,
     EnvironmentSettings Environment,
-    HeatmapSettings Heatmap)
+    HeatmapSettings Heatmap,
+    IReadOnlyList<WallLoop>? Holes = null)
 {
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>The newest schema version. Version 1 (no holes) is still accepted.</summary>
+    public const int CurrentSchemaVersion = 2;
+    public const int MinSchemaVersion = 1;
+
+    /// <summary>The columns. A missing <c>holes</c> key (every v1 document) reads as an empty list.</summary>
+    public IReadOnlyList<WallLoop> Holes { get; init; } = Holes ?? [];
+
+    /// <summary>The outer loop as a <see cref="WallLoop"/>. A method, not a property, so it is not serialized.</summary>
+    public WallLoop Outline() => new(Vertices, Walls);
+
+    /// <summary>The outer loop first, then every hole in order.</summary>
+    public IEnumerable<WallLoop> Loops() => Holes.Prepend(Outline());
+}
+
+/// <summary>
+/// A closed loop of walls: <c>Walls[i]</c> goes from <c>Vertices[i]</c> to <c>Vertices[(i + 1) % n]</c>.
+/// Used for holes; the outer loop is stored flat on <see cref="RoomGeometry"/> for v1 compatibility.
+/// </summary>
+public sealed record WallLoop(IReadOnlyList<Vertex> Vertices, IReadOnlyList<SurfaceRef> Walls)
+{
+    /// <summary>The walls with their end points.</summary>
+    public IEnumerable<(Vertex A, Vertex B, SurfaceRef Wall)> Segments() =>
+        Walls.Select((w, i) => (Vertices[i], Vertices[(i + 1) % Vertices.Count], w));
 }
 
 /// <summary>A floor-plan corner in the XZ plane.</summary>

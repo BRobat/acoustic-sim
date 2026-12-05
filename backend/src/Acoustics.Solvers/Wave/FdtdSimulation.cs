@@ -56,29 +56,66 @@ internal sealed class FdtdSimulation
         _inside = new bool[nx * nz];
         for (int x = 0; x < nx; x++)
             for (int z = 0; z < nz; z++)
-                _inside[x * nz + z] = PolygonMath.Contains(g.Vertices, OriginX + (x + 0.5) * grid.Dx, OriginZ + (z + 0.5) * grid.Dx);
+                _inside[x * nz + z] = g.IsInside(OriginX + (x + 0.5) * grid.Dx, OriginZ + (z + 0.5) * grid.Dx);
 
-        _lateral = new float[nx * nz];
         for (int s = 0; s < room.Surfaces.Count; s++)
         {
-            var surface = room.Surfaces[s];
-            if (surface.Kind == SurfaceKind.Floor) { _floor = (float)xi[s]; continue; }
-            if (surface.Kind == SurfaceKind.Ceiling) { _ceiling = (float)xi[s]; continue; }
-
-            // Walk along the wall; the cell just inside it gets this wall's admittance.
-            Vec3 a = surface.Polygon[0], along = (surface.Polygon[1] - a).Normalized();
-            int cells = (int)Math.Round((surface.Polygon[1] - a).Length() / grid.Dx);
-            for (int i = 0; i < cells; i++)
-            {
-                var q = a + along * ((i + 0.5) * grid.Dx) + surface.Normal * (grid.Dx / 2);
-                _lateral[Column((int)Math.Floor((q.X - OriginX) / grid.Dx), (int)Math.Floor((q.Z - OriginZ) / grid.Dx))] += (float)xi[s];
-            }
+            if (room.Surfaces[s].Kind == SurfaceKind.Floor) _floor = (float)xi[s];
+            if (room.Surfaces[s].Kind == SurfaceKind.Ceiling) _ceiling = (float)xi[s];
         }
+        _lateral = LateralAdmittance(room, xi);
 
         _threads = SolverThreads.Count(nx);
         int chunks = Math.Min(nx, _threads * 4); // more chunks than threads: fast cores take more of them
         _chunks = Enumerable.Range(0, chunks).Select(i => ((int)((long)nx * i / chunks), (int)((long)nx * (i + 1) / chunks))).ToArray();
     }
+
+    /// <summary>
+    /// Σ ξ of the side walls touching each column. Every lateral boundary face (an inside column next to an outside one,
+    /// which may be inside a room column, i.e. a hole) belongs to the nearest wall of any loop. An angled wall becomes a staircase with more faces than its length needs, so each
+    /// wall's ξ is scaled by length / (faces · Δ): the staircase then absorbs like the real wall (spec §7.4).
+    /// For an axis-aligned wall on the snap grid the factor is exactly 1.
+    /// </summary>
+    private float[] LateralAdmittance(RoomModel room, IReadOnlyList<double> xi)
+    {
+        var (nx, nz, dx) = (Grid.Nx, Grid.Nz, Grid.Dx);
+        var walls = Enumerable.Range(0, room.Surfaces.Count).Where(s => room.Surfaces[s].Kind == SurfaceKind.Wall).ToArray();
+        var ends = walls.Select(s => (A: new Vertex("", room.Surfaces[s].Polygon[0].X, room.Surfaces[s].Polygon[0].Z),
+                                       B: new Vertex("", room.Surfaces[s].Polygon[1].X, room.Surfaces[s].Polygon[1].Z))).ToArray();
+
+        // Pass 1: which wall owns each boundary face (column, side).
+        var faces = new List<(int Column, int Wall)>();
+        var counts = new int[walls.Length];
+        (int Dx, int Dz)[] sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+        for (int x = 0; x < nx; x++)
+            for (int z = 0; z < nz; z++)
+            {
+                if (!_inside[Column(x, z)]) continue;
+                foreach (var (sx, sz) in sides)
+                {
+                    if (IsInside(x + sx, z + sz)) continue;
+                    double fx = OriginX + (x + 0.5 + sx * 0.5) * dx, fz = OriginZ + (z + 0.5 + sz * 0.5) * dx;
+                    int best = 0;
+                    double bestDistance = double.PositiveInfinity;
+                    for (int w = 0; w < walls.Length; w++)
+                    {
+                        double d = PolygonMath.DistanceToSegment(ends[w].A, ends[w].B, fx, fz);
+                        if (d < bestDistance) (best, bestDistance) = (w, d);
+                    }
+                    faces.Add((Column(x, z), best));
+                    counts[best]++;
+                }
+            }
+
+        // Pass 2: add each face's scaled admittance to its column.
+        var lateral = new float[nx * nz];
+        var perFace = walls.Select((s, w) => counts[w] == 0 ? 0 : xi[s] * room.Surfaces[s].Area / room.Height / (counts[w] * dx)).ToArray();
+        foreach (var (column, wall) in faces) lateral[column] += (float)perFace[wall];
+        return lateral;
+    }
+
+    /// <summary>For tests: Σ over all lateral boundary faces of ξ · face width (Δ). Equals Σ ξ·length over the walls.</summary>
+    internal double LateralAdmittanceLength => _lateral.Sum(v => (double)v) * Grid.Dx;
 
     public bool IsInside(int x, int z) => x >= 0 && z >= 0 && x < Grid.Nx && z < Grid.Nz && _inside[Column(x, z)];
 

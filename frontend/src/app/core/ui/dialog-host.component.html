@@ -1,0 +1,28 @@
+@if (dialogs.current(); as d) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" (click)="dialogs.close(null)">
+    <div
+      #panel
+      class="w-full max-w-md rounded-lg border border-slate-600 bg-slate-800 p-5 shadow-2xl"
+      role="alertdialog"
+      aria-modal="true"
+      [attr.aria-label]="d.title"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+    >
+      <h2 class="text-base font-semibold">{{ d.title }}</h2>
+      <p class="mt-2 text-sm whitespace-pre-line text-slate-300">{{ d.message }}</p>
+      <div class="mt-5 flex justify-end gap-2">
+        @for (a of d.actions; track a.id) {
+          <button
+            class="btn"
+            [class.btn-primary]="a.kind === 'primary'"
+            [class]="a.kind === 'danger' ? 'border-red-500 bg-red-700 text-white hover:bg-red-600' : ''"
+            (click)="dialogs.close(a.id)"
+          >
+            {{ a.label }}
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+}

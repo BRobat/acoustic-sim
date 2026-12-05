@@ -4,14 +4,27 @@ namespace Acoustics.Domain.Geometry;
 public static class GeometryNormalizer
 {
     /// <summary>
-    /// If the loop is clockwise (signed area &lt; 0), reverses the vertices and re-orders the walls so every
-    /// wall keeps its id, its material and the same physical edge. Otherwise returns the input unchanged.
+    /// Makes the outer loop counter-clockwise and every hole clockwise (signed area &gt; 0 and &lt; 0, spec §3.2).
+    /// A loop with the wrong orientation is reversed so that every wall keeps its id, its material and the same
+    /// physical edge. Returns the input unchanged when nothing needs fixing.
     /// </summary>
-    public static RoomGeometry EnsureCounterClockwise(RoomGeometry g)
+    public static RoomGeometry NormalizeOrientation(RoomGeometry g)
     {
-        int n = g.Vertices.Count;
-        if (n < 3 || g.Walls.Count != n || PolygonMath.SignedArea(g.Vertices) >= 0)
-            return g;
+        var outline = Orient(g.Outline(), counterClockwise: true);
+        var holes = g.Holes.Select(h => Orient(h, counterClockwise: false)).ToList();
+
+        bool outlineChanged = !ReferenceEquals(outline.Vertices, g.Vertices);
+        bool holesChanged = holes.Where((h, i) => !ReferenceEquals(h, g.Holes[i])).Any();
+        if (!outlineChanged && !holesChanged) return g;
+        return g with { Vertices = outline.Vertices, Walls = outline.Walls, Holes = holesChanged ? holes : g.Holes };
+    }
+
+    private static WallLoop Orient(WallLoop loop, bool counterClockwise)
+    {
+        int n = loop.Vertices.Count;
+        if (n < 3 || loop.Walls.Count != n) return loop; // G1 reports it
+        double area = PolygonMath.SignedArea(loop.Vertices);
+        if (counterClockwise ? area >= 0 : area <= 0) return loop;
 
         // New vertex k = old vertex (n-1-k). New wall k joins new vertices k and k+1,
         // i.e. old vertices (n-1-k) and (n-2-k), which is old wall (n-2-k) mod n.
@@ -19,9 +32,9 @@ public static class GeometryNormalizer
         var walls = new SurfaceRef[n];
         for (int k = 0; k < n; k++)
         {
-            vertices[k] = g.Vertices[n - 1 - k];
-            walls[k] = g.Walls[((n - 2 - k) % n + n) % n];
+            vertices[k] = loop.Vertices[n - 1 - k];
+            walls[k] = loop.Walls[((n - 2 - k) % n + n) % n];
         }
-        return g with { Vertices = vertices, Walls = walls };
+        return new WallLoop(vertices, walls);
     }
 }

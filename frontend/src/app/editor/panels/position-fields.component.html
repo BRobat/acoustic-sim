@@ -1,0 +1,10 @@
+<span class="field-label">Position (m)</span>
+<div class="grid grid-cols-3 gap-2">
+  <app-number-field label="X" [value]="position().x" [step]="0.05" (commit)="set('x', $event)" />
+  <app-number-field label="Y" [value]="position().y" [step]="0.05" (commit)="set('y', $event)" />
+  <app-number-field label="Z" [value]="position().z" [step]="0.05" (commit)="set('z', $event)" />
+</div>
+@if (problem(); as p) {
+  <p class="mt-2 rounded bg-red-950/60 px-2 py-1 text-xs text-red-300">{{ p }}</p>
+}
+<p class="mt-2 text-xs text-slate-400">Drag to move on the floor; hold Alt while dragging to change height.</p>

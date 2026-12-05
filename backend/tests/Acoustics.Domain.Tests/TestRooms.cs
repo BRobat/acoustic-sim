@@ -35,6 +35,23 @@ public static class TestRooms
         Environment: new EnvironmentSettings(20, 50, [40, 35, 30, 25, 20, 18]),
         Heatmap: new HeatmapSettings(1.2, 0.25));
 
+    /// <summary>
+    /// Adds a column (hole) and switches to schema version 2. Ids are <c>c{k}-v-{i}</c> and <c>c{k}-w-{i}</c>.
+    /// Pass the points clockwise (e.g. from <see cref="Square"/>) for a valid column.
+    /// </summary>
+    public static RoomGeometry WithColumn(this RoomGeometry g, IReadOnlyList<(double X, double Z)> points, string materialId = "mat-concrete")
+    {
+        int k = g.Holes.Count + 1;
+        var hole = new WallLoop(
+            points.Select((p, i) => new Vertex($"c{k}-v-{i + 1}", p.X, p.Z)).ToArray(),
+            points.Select((_, i) => new SurfaceRef($"c{k}-w-{i + 1}", materialId)).ToArray());
+        return g with { SchemaVersion = 2, Holes = [.. g.Holes, hole] };
+    }
+
+    /// <summary>A square column footprint from (x, z) to (x + size, z + size), listed clockwise.</summary>
+    public static (double X, double Z)[] Square(double x, double z, double size) =>
+        [(x, z), (x, z + size), (x + size, z + size), (x + size, z)];
+
     public static SoundSource Source(string id, double x, double y, double z) => new(
         id, "Speaker", new Vec3(x, y, z), SourcePattern.Cardioid, 45, 0,
         new SourceLevel(90, SpectrumPreset.Pink, null));

@@ -34,6 +34,20 @@ public static class TestRooms
         Environment: new EnvironmentSettings(20, 50, [40, 35, 30, 25, 20, 18]),
         Heatmap: new HeatmapSettings(1.2));
 
+    /// <summary>Adds a column (hole) and switches to schema version 2. Pass the points clockwise (e.g. from <see cref="Square"/>).</summary>
+    public static RoomGeometry WithColumn(this RoomGeometry g, IReadOnlyList<(double X, double Z)> points, string material = "medium")
+    {
+        int k = g.Holes.Count + 1;
+        var hole = new WallLoop(
+            points.Select((p, i) => new Vertex($"c{k}-v-{i + 1}", p.X, p.Z)).ToArray(),
+            points.Select((_, i) => new SurfaceRef($"c{k}-w-{i + 1}", material)).ToArray());
+        return g with { SchemaVersion = 2, Holes = [.. g.Holes, hole] };
+    }
+
+    /// <summary>A square column footprint from (x, z) to (x + size, z + size), listed clockwise.</summary>
+    public static (double X, double Z)[] Square(double x, double z, double size) =>
+        [(x, z), (x, z + size), (x + size, z + size), (x + size, z)];
+
     public static RoomModel Model(RoomGeometry g) => RoomModel.Build(g, Materials);
 
     public static SimulationSettings Settings(RoomGeometry g, SimulationPreset preset = SimulationPreset.Draft) =>

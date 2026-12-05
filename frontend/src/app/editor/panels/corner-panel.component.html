@@ -1,0 +1,16 @@
+@if (corner(); as c) {
+  <section class="panel-section">
+    <h2 class="panel-title">{{ c.loop === 0 ? "Corner " + (c.index + 1) : "Column " + c.loop + ", corner " + (c.index + 1) }}</h2>
+    <div class="grid grid-cols-2 gap-2">
+      <app-number-field label="X" unit="m" [value]="c.x" [step]="step()" (commit)="set('x', $event)" />
+      <app-number-field label="Z" unit="m" [value]="c.z" [step]="step()" (commit)="set('z', $event)" />
+    </div>
+    <p class="mt-2 text-xs text-slate-400">Drag the handle on the floor to move the corner. Values snap to the grid.</p>
+  </section>
+  <section class="panel-section">
+    <button class="btn w-full" [disabled]="!deletable()" (click)="store.deleteSelectedCorner()">
+      Delete corner <kbd class="text-xs text-slate-400">Del</kbd>
+    </button>
+    <p class="mt-2 text-xs text-slate-400">The two walls join; the longer one keeps its material.</p>
+  </section>
+}

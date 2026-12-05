@@ -123,7 +123,7 @@ public sealed class WaveSolver : ISolver
         var animation = slice.Build(blobs);
 
         var metadata = new ResultMetadata(
-            Guid.Empty, Method, Bands.CentersHz, valid, validUpTo, EchogramBinS * 1000, s.IrLengthS, s,
+            Guid.Empty, Method, g.HasAngledWalls(), Bands.CentersHz, valid, validUpTo, EchogramBinS * 1000, s.IrLengthS, s,
             ResultBuilder.Room(room, air), results, gridResult, animation, blobs.Select(b => b.Info).ToList());
         progress.Report(new SolverProgress(1, "writing results"));
         return new SimulationOutput(metadata, blobs);
@@ -161,10 +161,26 @@ internal sealed class Stencil
         foreach (var (index, w) in found) _points.Add((index, (float)(w / total)));
     }
 
+    /// <summary>
+    /// The cell containing <paramref name="p"/>. Next to an angled wall that cell's centre can be outside the room (it never
+    /// gets any sound), so the nearest inside cell around it is used instead.
+    /// </summary>
     public static int Nearest(FdtdSimulation sim, Vec3 p)
     {
         double dx = sim.Grid.Dx;
-        return sim.Index((int)((p.X - sim.OriginX) / dx), Math.Clamp((int)(p.Y / dx), 0, sim.Grid.Ny - 1), (int)((p.Z - sim.OriginZ) / dx));
+        double fx = (p.X - sim.OriginX) / dx, fz = (p.Z - sim.OriginZ) / dx;
+        int y = Math.Clamp((int)(p.Y / dx), 0, sim.Grid.Ny - 1);
+        var (bestX, bestZ) = ((int)fx, (int)fz);
+        if (sim.IsInside(bestX, bestZ)) return sim.Index(bestX, y, bestZ);
+
+        double best = double.PositiveInfinity;
+        for (int x = (int)fx - 1; x <= (int)fx + 1; x++)
+            for (int z = (int)fz - 1; z <= (int)fz + 1; z++)
+            {
+                double d = (x + 0.5 - fx) * (x + 0.5 - fx) + (z + 0.5 - fz) * (z + 0.5 - fz);
+                if (sim.IsInside(x, z) && d < best) (best, bestX, bestZ) = (d, x, z);
+            }
+        return sim.Index(bestX, y, bestZ);
     }
 
     public float Read(FdtdSimulation sim)

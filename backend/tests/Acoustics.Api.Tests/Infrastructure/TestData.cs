@@ -46,6 +46,35 @@ public static class TestData
         };
     }
 
+    /// <summary>The §3.2 room with its corner (6,4) cut off at 45°: w-3 runs from (6,2) to (4,4).</summary>
+    public static JsonObject AngledGeometry(string sourceName = "Speaker L")
+    {
+        var g = Geometry(sourceName: sourceName);
+        g["vertices"] = new JsonArray(Vertex("v-1", 0, 0), Vertex("v-2", 6, 0), Vertex("v-3", 6, 2), Vertex("v-4", 4, 4), Vertex("v-5", 0, 4));
+        g["walls"] = new JsonArray(Wall("w-1", Concrete), Wall("w-2", Concrete), Wall("w-3", Concrete), Wall("w-4", Concrete), Wall("w-5", Concrete));
+        return g;
+    }
+
+    /// <summary>
+    /// The §3.2 room with a 1 × 1 m column from (2, 2) to (3, 3): schema version 2. The column's corners are listed
+    /// clockwise unless <paramref name="counterClockwise"/> is set (then the backend should reverse them).
+    /// </summary>
+    public static JsonObject ColumnGeometry(bool counterClockwise = false, double columnX = 2, string? columnMaterial = null)
+    {
+        var g = Geometry();
+        g["schemaVersion"] = 2;
+        double x = columnX;
+        var corners = counterClockwise
+            ? new[] { (x, 2.0), (x + 1, 2.0), (x + 1, 3.0), (x, 3.0) }
+            : new[] { (x, 2.0), (x, 3.0), (x + 1, 3.0), (x + 1, 2.0) };
+        g["holes"] = new JsonArray(new JsonObject
+        {
+            ["vertices"] = new JsonArray(corners.Select((c, i) => (JsonNode)Vertex($"c-v-{i + 1}", c.Item1, c.Item2)).ToArray()),
+            ["walls"] = new JsonArray(corners.Select((_, i) => (JsonNode)Wall($"c-w-{i + 1}", columnMaterial ?? Concrete)).ToArray()),
+        });
+        return g;
+    }
+
     public static JsonObject Material(string name = "My foam", double alpha = 0.5, double scattering = 0.2) => new()
     {
         ["name"] = name,

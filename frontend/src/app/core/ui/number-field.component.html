@@ -1,0 +1,22 @@
+<label class="block">
+  @if (label()) {
+    <span class="field-label">{{ label() }}</span>
+  }
+  <span class="flex items-center gap-1">
+    <input
+      #el
+      type="number"
+      class="input tabular-nums"
+      [attr.step]="step()"
+      [attr.min]="min()"
+      [attr.max]="max()"
+      [value]="format(value())"
+      [disabled]="disabled()"
+      (change)="onChange(el)"
+      (keydown.enter)="el.blur()"
+    />
+    @if (unit()) {
+      <span class="text-xs text-slate-400">{{ unit() }}</span>
+    }
+  </span>
+</label>

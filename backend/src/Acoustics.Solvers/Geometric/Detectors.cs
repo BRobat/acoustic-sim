@@ -18,9 +18,7 @@ internal readonly record struct Detector(Vector3 Centre, float Radius, float Inv
     /// </summary>
     public static Detector Create(RoomGeometry g, Vec3 centre, double maxRadius)
     {
-        double nearest = Math.Min(centre.Y, g.Height - centre.Y);
-        for (int i = 0; i < g.Vertices.Count; i++)
-            nearest = Math.Min(nearest, PolygonMath.DistanceToSegment(g.Vertices[i], g.Vertices[(i + 1) % g.Vertices.Count], centre.X, centre.Z));
+        double nearest = Math.Min(Math.Min(centre.Y, g.Height - centre.Y), g.DistanceToWalls(centre.X, centre.Z));
         double r = Math.Clamp(nearest, Math.Min(MinRadius, maxRadius), maxRadius);
         double fraction = nearest >= r ? 1 : FractionInside(g, centre, r);
         return new Detector(WallBvh.V(centre), (float)r, (float)(1 / (4.0 / 3 * Math.PI * r * r * r * fraction)));
@@ -37,7 +35,7 @@ internal readonly record struct Detector(Vector3 Centre, float Radius, float Inv
                     double x = (2 * (i + 0.5) / n - 1) * r, y = (2 * (j + 0.5) / n - 1) * r, z = (2 * (k + 0.5) / n - 1) * r;
                     if (x * x + y * y + z * z > r * r) continue;
                     total++;
-                    if (c.Y + y >= 0 && c.Y + y <= g.Height && PolygonMath.Contains(g.Vertices, c.X + x, c.Z + z)) inside++;
+                    if (c.Y + y >= 0 && c.Y + y <= g.Height && g.IsInside(c.X + x, c.Z + z)) inside++;
                 }
         return Math.Max(inside, 1) / (double)total;
     }

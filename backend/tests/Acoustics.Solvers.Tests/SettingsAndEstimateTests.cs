@@ -83,6 +83,26 @@ public sealed class CostEstimatorTests
     }
 
     [Fact]
+    public void Column_walls_count_as_surfaces_and_the_volume_excludes_the_column()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(3, 1, 1)); // 10 surfaces: order 2 → 10 + 10·9 = 100
+        var s = TestRooms.Settings(g) with { IsmOrder = 2 };
+
+        Assert.Equal(100, CostEstimator.Geometric(g, TestRooms.Model(g), s, new SolverThroughput()).IsmImages);
+        Assert.Equal((24 - 1) * 3, TestRooms.Model(g).Volume, 9);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_angled_column_makes_the_wave_geometry_approximate(bool angled)
+    {
+        (double, double)[] column = angled ? [(3, 1), (2.5, 1.5), (3, 2), (3.5, 1.5)] : TestRooms.Square(3, 1, 1);
+        var g = TestRooms.Rectangle().WithColumn(column);
+        Assert.Equal(angled, CostEstimator.Wave(g, TestRooms.Settings(g), new SolverThroughput()).ApproximateGeometry);
+    }
+
+    [Fact]
     public void Wave_estimate_reports_cells_steps_and_valid_frequency()
     {
         var g = TestRooms.Rectangle();

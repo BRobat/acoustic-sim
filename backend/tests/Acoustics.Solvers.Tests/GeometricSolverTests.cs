@@ -16,6 +16,8 @@ public sealed class GeometricSolverTests
 {
     private static readonly (double, double)[] Box = [(0, 0), (6, 0), (6, 4), (0, 4)];
     private static readonly (double, double)[] L = [(0, 0), (6, 0), (6, 3), (3, 3), (3, 6), (0, 6)];
+    /// <summary>A box with one corner cut off at 45°: w-3 runs from (6,2) to (4,4), on the line x + z = 8.</summary>
+    private static readonly (double, double)[] Angled = [(0, 0), (6, 0), (6, 2), (4, 4), (0, 4)];
 
     private static RoomGeometry Room((double, double)[] points, Vec3 source, params Vec3[] receivers) =>
         TestRooms.FromPoints(points, "m") with
@@ -130,11 +132,48 @@ public sealed class GeometricSolverTests
         Assert.Contains(images.ArrivalsAt(new Vec3(1, 1.5, 1)), a => a.Order == 0);
     }
 
-    // ── P6 ──
     [Fact]
-    public void P6_rays_agree_with_eyring_in_a_diffuse_shoebox()
+    public void Image_source_reflects_off_an_angled_wall()
     {
-        var g = Room(Box, new Vec3(1.1, 1.5, 1.2), new Vec3(4.2, 1.2, 2.5), new Vec3(2.3, 1.7, 3.1));
+        // Source (3, 2) mirrored in x + z = 8 is (6, 5). To the receiver (4, 3) that is 2√2 m, hitting the wall at (4.5, 3.5).
+        var g = Room(Angled, new Vec3(3, 1.5, 2));
+        var images = new ImageSources(g, Model(g, 0.2, 0), g.Sources[0], maxOrder: 1);
+        Assert.Contains(images.ArrivalsAt(new Vec3(4, 1.5, 3)), a => a.Order == 1 && Math.Abs(a.Distance - 2 * Math.Sqrt(2)) < 1e-9);
+    }
+
+    [Fact]
+    public void A_column_blocks_the_direct_sound_but_not_a_reflection_around_it()
+    {
+        // Column from (2.5, 1.5) to (3.5, 2.5). Source and receiver on the line z = 2, on opposite sides of it.
+        var g = Room(Box, new Vec3(1, 1.5, 2)).WithColumn(TestRooms.Square(2.5, 1.5, 1), "m");
+        var images = new ImageSources(g, Model(g, 0.2, 0), g.Sources[0], maxOrder: 1);
+
+        var behind = images.ArrivalsAt(new Vec3(5, 1.5, 2));
+        Assert.DoesNotContain(behind, a => a.Order == 0);
+        // Off w-1 (z = 0): image (1, −2) → (5, 2) hits z = 0 at x = 3, passing below the column.
+        Assert.Contains(behind, a => a.Order == 1 && Math.Abs(a.Distance - Math.Sqrt(32)) < 1e-9);
+        // A receiver the column doesn't hide still hears the direct sound.
+        Assert.Contains(images.ArrivalsAt(new Vec3(5, 1.5, 0.5)), a => a.Order == 0);
+    }
+
+    [Fact]
+    public void Image_source_reflects_off_a_column_wall()
+    {
+        // The column's face x = 2.5 mirrors the source (1, 2) to (4, 2). To (1, 2.6) that is √9.36 m, hitting z = 2.3 on the face.
+        var g = Room(Box, new Vec3(1, 1.5, 2)).WithColumn(TestRooms.Square(2.5, 1.5, 1), "m");
+        var images = new ImageSources(g, Model(g, 0.2, 0), g.Sources[0], maxOrder: 1);
+        Assert.Contains(images.ArrivalsAt(new Vec3(1, 1.5, 2.6)), a => a.Order == 1 && Math.Abs(a.Distance - Math.Sqrt(9.36)) < 1e-9);
+    }
+
+    // ── P6 ──
+    [Theory]
+    [InlineData("box")]
+    [InlineData("angled")]
+    [InlineData("column")]
+    public void P6_rays_agree_with_eyring_in_a_diffuse_room(string shape)
+    {
+        var g = Room(shape == "angled" ? Angled : Box, new Vec3(1.1, 1.5, 1.2), new Vec3(4.2, 1.2, 2.5), new Vec3(2.3, 1.7, 3.1));
+        if (shape == "column") g = g.WithColumn([(3, 1), (2.5, 1.5), (3, 2), (3.5, 1.5)], "m"); // a diamond: angled column walls
         var room = Model(g, 0.2, 0.5);
         var m = Solve(g, room, 50_000, 3, out var stats).Metadata;
 
@@ -188,6 +227,33 @@ public sealed class GeometricSolverTests
             return e.Skip(2 * 1200 + 100).Take(400).Sum(v => (double)v);
         }
         Assert.Equal(0, 10 * Math.Log10(Late("r-2") / Late("r-1")), 0.5);
+    }
+
+    [Fact]
+    public void Heatmap_cells_and_ray_paths_stay_out_of_a_column()
+    {
+        // 0.5 m grid over 6 × 4: cell centres at 0.25, 0.75, …; the column covers the four cells around (2.5, 1.5).
+        var g = Room(Box, new Vec3(1.1, 1.5, 1.2), new Vec3(4.5, 1.2, 1.5)).WithColumn(TestRooms.Square(2, 1, 1), "m");
+        var o = Solve(g, Model(g, 0.2, 0.2), 5_000, 2, out var stats, spacing: 0.5);
+        var grid = o.Metadata.Grid;
+        var mask = o.Blobs.Single(b => b.Name == "grid.mask").Data;
+        for (int k = 0; k < grid.Nz; k++)
+            for (int i = 0; i < grid.Nx; i++)
+            {
+                double x = grid.OriginX + i * grid.SpacingM, z = grid.OriginZ + k * grid.SpacingM;
+                bool inColumn = x > 2 && x < 3 && z > 1 && z < 2;
+                Assert.Equal(inColumn ? 0 : 1, mask[k * grid.Nx + i]);
+            }
+        Assert.Equal(0, stats.LostRays);
+
+        var anim = Assert.IsType<RayPathsAnimation>(o.Metadata.Animation);
+        var points = Floats(o, "anim.rays");
+        for (int n = 0; n < anim.Paths * anim.MaxPoints; n++)
+        {
+            float x = points[n * 4], z = points[n * 4 + 2];
+            if (float.IsNaN(points[n * 4 + 3])) continue;
+            Assert.True(g.IsInside(x, z) || g.DistanceToWalls(x, z) < 1e-3, $"ray point ({x}, {z}) is inside the column");
+        }
     }
 
     // ── Output contract ──

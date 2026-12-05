@@ -30,7 +30,49 @@ public sealed class SimulationTests(ApiFactory factory)
         Assert.True(wave["cells"]!.GetValue<long>() > 0);
         Assert.Equal(455, wave["validUpToHz"]!.GetValue<double>(), 6); // Draft: 0.65 · 700 Hz
         Assert.True(wave["withinLimits"]!.GetValue<bool>());
+        Assert.False(wave["approximateGeometry"]!.GetValue<bool>());
         Assert.Contains("Limits disabled (Development)", estimate["warnings"]!.AsArray().Select(w => w!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task A_room_with_an_angled_wall_saves_and_its_wave_estimate_is_approximate()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var roomId = await client.CreateRoomAsync(angled: true); // 201, no longer 422 geometry.not_rectilinear
+
+        var estimate = await (await client.PostAsJsonAsync("/api/simulations/estimate", SimulationHelpers.RunBody(roomId, ["Wave"])))
+            .ExpectAsync(HttpStatusCode.OK);
+        Assert.True(estimate!["wave"]!["approximateGeometry"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("Geometric")]
+    [InlineData("Wave")]
+    public async Task The_real_solvers_run_a_room_with_a_column(string method)
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var geometry = TestData.ColumnGeometry();
+        geometry["sources"]![0]!["name"] = TestSolver.Real;
+        var roomId = (await (await client.PostAsJsonAsync("/api/rooms", new { name = "Column", geometry }))
+            .ExpectAsync(HttpStatusCode.Created))!["id"]!.GetValue<string>();
+
+        var started = await (await client.PostAsJsonAsync("/api/simulations",
+            SimulationHelpers.RunBody(roomId, [method], new { fdtdGridMaxHz = 340, heatmapSpacingM = 0.5 }))).ExpectAsync(HttpStatusCode.Accepted);
+        var jobId = started!["jobs"]![0]!["jobId"]!.GetValue<string>();
+        await client.WaitForAsync(jobId, "Succeeded");
+
+        var result = await (await client.GetAsync($"/api/simulations/jobs/{jobId}/result")).ExpectAsync(HttpStatusCode.OK);
+        Assert.Equal((24 - 1) * 3, result!["room"]!["volume"]!.GetValue<double>(), 6);
+        Assert.False(result["approximateGeometry"]!.GetValue<bool>());
+
+        // The 0.5 m heatmap cells around (2.5, 2.5) are inside the column.
+        var grid = result["grid"]!;
+        var mask = await client.GetByteArrayAsync($"/api/simulations/jobs/{jobId}/result/blobs/{grid["maskBlob"]!.GetValue<string>()}");
+        int nx = grid["nx"]!.GetValue<int>();
+        double ox = grid["originX"]!.GetValue<double>(), oz = grid["originZ"]!.GetValue<double>(), d = grid["spacingM"]!.GetValue<double>();
+        int i = (int)Math.Round((2.25 - ox) / d), k = (int)Math.Round((2.25 - oz) / d);
+        Assert.Equal(0, mask[k * nx + i]);
+        Assert.Equal(1, mask[k * nx + i - 2]);
     }
 
     [Fact]
@@ -77,18 +119,21 @@ public sealed class SimulationTests(ApiFactory factory)
     }
 
     [Theory]
-    [InlineData("Geometric", 6)]
-    [InlineData("Wave", 1)] // a coarse 340 Hz grid to keep the test short: valid up to 221 Hz
-    public async Task The_real_solvers_run_through_the_pipeline(string method, int validBands)
+    [InlineData("Geometric", 6, false)]
+    [InlineData("Wave", 1, false)] // a coarse 340 Hz grid to keep the test short: valid up to 221 Hz
+    [InlineData("Geometric", 6, true)]
+    [InlineData("Wave", 1, true)]
+    public async Task The_real_solvers_run_through_the_pipeline(string method, int validBands, bool angled)
     {
         var (client, _) = await factory.CreateUserClientAsync();
-        var body = SimulationHelpers.RunBody(await client.CreateRoomAsync(TestSolver.Real), [method], new { fdtdGridMaxHz = 340 });
+        var body = SimulationHelpers.RunBody(await client.CreateRoomAsync(TestSolver.Real, angled), [method], new { fdtdGridMaxHz = 340 });
         var started = await (await client.PostAsJsonAsync("/api/simulations", body)).ExpectAsync(HttpStatusCode.Accepted);
         var jobId = started!["jobs"]![0]!["jobId"]!.GetValue<string>();
         await client.WaitForAsync(jobId, "Succeeded");
 
         var result = await (await client.GetAsync($"/api/simulations/jobs/{jobId}/result")).ExpectAsync(HttpStatusCode.OK);
-        var receiver = result!["receivers"]![0]!;
+        Assert.Equal(angled && method == "Wave", result!["approximateGeometry"]!.GetValue<bool>());
+        var receiver = result["receivers"]![0]!;
         var t30 = receiver["bands"]!["t30"]!.AsArray();
         Assert.Equal(validBands, t30.Count(t => t is not null));
         Assert.All(t30.Take(validBands), t => Assert.InRange(t!.GetValue<double>(), 0.05, 5));

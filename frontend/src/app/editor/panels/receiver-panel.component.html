@@ -1,0 +1,15 @@
+@if (receiver(); as r) {
+  <section class="panel-section">
+    <h2 class="panel-title">Receiver</h2>
+    <label class="block">
+      <span class="field-label">Name</span>
+      <input class="input" [value]="r.name" (change)="rename($any($event.target).value)" />
+    </label>
+  </section>
+  <section class="panel-section">
+    <app-position-fields [id]="r.id" [position]="r.position" />
+  </section>
+  <section class="panel-section">
+    <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete receiver <kbd class="text-xs text-slate-400">Del</kbd></button>
+  </section>
+}

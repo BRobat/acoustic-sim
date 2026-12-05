@@ -1,0 +1,108 @@
+<section class="panel-section">
+  <h2 class="panel-title">Room</h2>
+  <p class="text-sm text-slate-300 tabular-nums">
+    {{ stats().width }} × {{ stats().depth }} m footprint · {{ stats().area }} m² · {{ stats().volume }} m³
+  </p>
+  <p class="mt-1 text-xs text-slate-400">Click a wall, the floor, a source or a receiver to edit it.</p>
+</section>
+
+<section class="panel-section grid grid-cols-2 gap-3">
+  <app-number-field
+    label="Height"
+    unit="m"
+    [value]="room().height"
+    [step]="room().snapStep"
+    [min]="0.5"
+    [max]="50"
+    (commit)="apply(setHeight, $event)"
+  />
+  <label class="block">
+    <span class="field-label">Snap step</span>
+    <select class="input" (change)="apply(setSnapStep, +$any($event.target).value)">
+      @for (s of snapOptions(); track s.step) {
+        <option
+          [value]="s.step"
+          [selected]="s.step === room().snapStep"
+          [disabled]="!s.fits"
+          [title]="s.fits ? '' : 'The current walls are not on this grid'"
+        >
+          {{ s.step }} m
+        </option>
+      }
+    </select>
+  </label>
+</section>
+
+<section class="panel-section">
+  <label class="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      class="accent-sky-500"
+      [checked]="settings.showCeiling()"
+      (change)="settings.showCeiling.set($any($event.target).checked)"
+    />
+    Show ceiling
+  </label>
+  <button class="btn mt-2 w-full" (click)="selectCeiling()">
+    Ceiling material: {{ materials.name(room().ceiling.materialId) }}
+  </button>
+</section>
+
+<section class="panel-section">
+  <h3 class="panel-title">Environment</h3>
+  <label class="mb-3 block">
+    <span class="field-label">Preset</span>
+    <select class="input" (change)="applyPreset($any($event.target).value)">
+      <option value="" [selected]="!presetName()">Custom</option>
+      @for (p of presets; track p.name) {
+        <option [value]="p.name" [selected]="presetName() === p.name">{{ p.name }}</option>
+      }
+    </select>
+  </label>
+  <div class="grid grid-cols-2 gap-3">
+    <app-number-field
+      label="Temperature"
+      unit="°C"
+      [value]="room().environment.temperatureC"
+      [step]="1"
+      [min]="-20"
+      [max]="50"
+      [decimals]="1"
+      (commit)="env({ temperatureC: $event })"
+    />
+    <app-number-field
+      label="Humidity"
+      unit="%"
+      [value]="room().environment.humidityPct"
+      [step]="5"
+      [min]="0"
+      [max]="100"
+      [decimals]="0"
+      (commit)="env({ humidityPct: $event })"
+    />
+  </div>
+  <span class="field-label mt-3">Background noise (dB per band)</span>
+  <div class="grid grid-cols-3 gap-2">
+    @for (b of bands; track b; let i = $index) {
+      <app-number-field
+        [label]="(b >= 1000 ? b / 1000 + 'k' : b) + ' Hz'"
+        [value]="room().environment.backgroundNoiseDb[i]"
+        [step]="1"
+        [decimals]="1"
+        (commit)="setNoise(i, $event)"
+      />
+    }
+  </div>
+</section>
+
+<section class="panel-section">
+  <app-number-field
+    label="Heatmap height"
+    unit="m"
+    [value]="room().heatmap.heightM"
+    [step]="0.1"
+    [min]="0.1"
+    [max]="room().height"
+    (commit)="apply(setHeatmapHeight, $event)"
+  />
+</section>

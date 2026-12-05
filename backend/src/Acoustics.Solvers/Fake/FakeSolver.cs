@@ -81,6 +81,7 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
         var metadata = new ResultMetadata(
             JobId: Guid.Empty,
             Method: method,
+            ApproximateGeometry: method == SimulationMethod.Wave && g.HasAngledWalls(),
             BandsHz: Bands.CentersHz,
             ValidBands: valid,
             ValidUpToHz: validUpTo,
@@ -114,7 +115,7 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
             for (int i = 0; i < nx; i++)
             {
                 double x = grid.X(i), z = grid.Z(k);
-                if (!PolygonMath.Contains(g.Vertices, x, z)) continue;
+                if (!g.IsInside(x, z)) continue;
                 int cell = k * nx + i;
                 mask[cell] = 1;
 
@@ -196,11 +197,8 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
         if (d.Y < -eps) { double u = -p.Y / d.Y; if (u > eps && u < best) (best, normal) = (u, Vec3.UnitY); }
         if (d.Y > eps) { double u = (g.Height - p.Y) / d.Y; if (u > eps && u < best) (best, normal) = (u, -Vec3.UnitY); }
 
-        int n = g.Vertices.Count;
-        for (int i = 0; i < n; i++)
+        foreach (var (a, b, _) in g.WallSegments()) // outer walls and column walls
         {
-            var a = g.Vertices[i];
-            var b = g.Vertices[(i + 1) % n];
             double ex = b.X - a.X, ez = b.Z - a.Z;
             double denom = d.X * ez - d.Z * ex;
             if (Math.Abs(denom) < eps) continue;
@@ -243,7 +241,7 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
         var inside = new bool[nx * nz];
         for (int k = 0; k < nz; k++)
             for (int i = 0; i < nx; i++)
-                inside[k * nx + i] = PolygonMath.Contains(g.Vertices, ox + i * spacing, oz + k * spacing);
+                inside[k * nx + i] = g.IsInside(ox + i * spacing, oz + k * spacing);
 
         var values = new short[frames * nx * nz];
         var scale = new float[frames];

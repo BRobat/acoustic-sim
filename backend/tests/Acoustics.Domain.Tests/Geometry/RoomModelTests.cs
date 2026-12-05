@@ -43,6 +43,45 @@ public sealed class RoomModelTests
     }
 
     [Fact]
+    public void Angled_wall_has_true_area_and_an_inward_normal()
+    {
+        // w-2 runs from (6,0) to (3,4): 5 m long, at an angle.
+        var g = TestRooms.FromPoints([(0, 0), (6, 0), (3, 4), (0, 4)]);
+        var room = RoomModel.Build(g, TestRooms.Materials);
+        var wall = room.Surfaces.Single(s => s.Id == "w-2");
+
+        Assert.Equal(5 * 3, wall.Area, 9);
+        // (−dz, 0, dx) / length with (dx, dz) = (−3, 4): (−0.8, 0, −0.6), towards the room's middle.
+        Assert.Equal(-0.8, wall.Normal.X, 9);
+        Assert.Equal(-0.6, wall.Normal.Z, 9);
+        Assert.Equal((6 + 3) / 2.0 * 4 * 3, room.Volume, 9);
+    }
+
+    [Fact]
+    public void Column_walls_are_surfaces_and_the_floor_excludes_the_column()
+    {
+        var g = TestRooms.Rectangle().WithColumn(TestRooms.Square(3, 1, 1));
+        var room = RoomModel.Build(g, TestRooms.Materials);
+
+        Assert.Equal(10, room.Surfaces.Count); // 4 outer walls + 4 column walls + floor + ceiling
+        Assert.Equal(23, room.FloorArea, 9);
+        Assert.Equal(69, room.Volume, 9);
+        Assert.Equal(2 * 23 + (20 + 4) * 3, room.TotalSurfaceArea, 9);
+
+        // Column walls face the air: a point a little way along the normal is on the floor, outside the column.
+        foreach (var wall in room.Surfaces.Where(s => s.Id.StartsWith("c1-w-")))
+        {
+            var probe = (wall.Polygon[0] + wall.Polygon[1]) * 0.5 + wall.Normal * 0.05;
+            Assert.True(g.IsInside(probe.X, probe.Z), $"{wall.Id} normal points into the column");
+            Assert.Equal(3, wall.Area, 9);
+        }
+
+        var floor = room.Surfaces.Single(s => s.Kind == SurfaceKind.Floor);
+        Assert.Equal(4, Assert.Single(floor.Holes).Count);
+        Assert.Equal(23, floor.Area, 9);
+    }
+
+    [Fact]
     public void Spec_example_first_wall_normal_is_plus_z()
     {
         var room = RoomModel.Build(TestRooms.Rectangle(), TestRooms.Materials);

@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@import "uplot/dist/uPlot.min.css";
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  @apply bg-slate-900 text-slate-100 antialiased;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-sm text-slate-100 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-800;
+  }
+  .btn-primary {
+    @apply border-sky-500 bg-sky-600 text-white hover:bg-sky-500 disabled:hover:bg-sky-600;
+  }
+  .btn-active {
+    @apply border-sky-400 bg-sky-900/60;
+  }
+  .input {
+    @apply w-full rounded-md border border-slate-600 bg-slate-950 px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none;
+  }
+  .field-label {
+    @apply mb-1 block text-xs font-medium tracking-wide text-slate-400 uppercase;
+  }
+  .panel-section {
+    @apply border-b border-slate-700/70 px-4 py-3;
+  }
+  .panel-title {
+    @apply mb-2 text-sm font-semibold text-slate-200;
+  }
+}

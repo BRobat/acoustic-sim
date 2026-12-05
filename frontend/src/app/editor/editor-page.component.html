@@ -1,0 +1,62 @@
+<app-top-bar />
+<div class="flex min-h-0 flex-1">
+  <div class="flex min-w-0 flex-1 flex-col">
+  <main class="relative min-h-0 flex-1">
+    <app-viewport />
+    <app-heat-readout />
+    @if (session.viewingVersionNo(); as v) {
+      <div
+        class="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-md border border-amber-600/60 bg-slate-900/95 px-3 py-1.5 text-sm shadow"
+        role="status"
+      >
+        <span class="text-amber-300">Viewing version {{ v }} (read-only)</span>
+        <button class="btn" (click)="session.restore()">Restore as draft</button>
+        <button class="btn" (click)="session.backToLatest()">Back to latest</button>
+      </div>
+    }
+    @switch (session.status()) {
+      @case ('loading') {
+        <div class="absolute inset-0 flex items-center justify-center bg-slate-950 text-sm text-slate-400">
+          Loading room…
+        </div>
+      }
+      @case ('notFound') {
+        <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950 text-sm">
+          <p class="text-slate-300">This room doesn't exist, or it isn't yours.</p>
+          <a class="btn" routerLink="/rooms">Back to rooms</a>
+        </div>
+      }
+      @case ('error') {
+        <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950 text-sm">
+          <p class="text-slate-300">Could not load the room.</p>
+          <button class="btn" (click)="session.open(id())">Retry</button>
+        </div>
+      }
+    }
+    @if (store.placement(); as p) {
+      <div
+        class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md bg-slate-800/90 px-3 py-1.5 text-sm shadow"
+      >
+        Click on the floor to place a {{ p }} · Esc to cancel
+      </div>
+    }
+    <div class="pointer-events-none absolute bottom-2 left-3 text-xs text-slate-500">
+      Drag: orbit · Right-drag: pan · Wheel: zoom · F: frame room
+    </div>
+  </main>
+  <app-receiver-drawer />
+  </div>
+  <aside class="w-80 shrink-0 overflow-y-auto border-l border-slate-700 bg-slate-900" aria-label="Properties">
+    @switch (store.mode()) {
+      @case ('edit') {
+        <app-properties-panel />
+      }
+      @case ('simulate') {
+        <app-simulate-panel />
+      }
+      @case ('results') {
+        <app-results-panel />
+      }
+    }
+  </aside>
+</div>

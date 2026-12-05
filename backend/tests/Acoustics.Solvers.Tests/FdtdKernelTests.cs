@@ -33,6 +33,38 @@ public sealed class FdtdKernelTests
     private static void Steps(FdtdSimulation sim, int n, Action<int>? after = null) =>
         sim.Run(n, _ => { }, after ?? (_ => { }), CancellationToken.None);
 
+    [Theory]
+    [InlineData(new double[] { 0, 0, 6, 0, 6, 4, 0, 4 })]                   // box: every wall on cell faces
+    [InlineData(new double[] { 0, 0, 6, 0, 6, 2, 4, 4, 0, 4 })]             // one wall at 45°
+    [InlineData(new double[] { 0, 0, 6, 0, 0, 1.3 })]                       // a thin triangle with a shallow wall
+    public void Staircase_walls_absorb_like_the_real_walls(double[] xz)
+    {
+        // With ξ = 1 everywhere, Σ ξ · face width over all side faces must equal the perimeter, however the walls are cut.
+        var points = Enumerable.Range(0, xz.Length / 2).Select(i => (xz[2 * i], xz[2 * i + 1])).ToArray();
+        var g = TestRooms.FromPoints(points, "medium");
+        var sim = Create(g, 500, 1);
+        double perimeter = points.Select((p, i) => Math.Sqrt(Math.Pow(points[(i + 1) % points.Length].Item1 - p.Item1, 2)
+            + Math.Pow(points[(i + 1) % points.Length].Item2 - p.Item2, 2))).Sum();
+        Assert.Equal(1, sim.LateralAdmittanceLength / perimeter, 5);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Column_walls_absorb_like_the_real_walls_and_column_cells_are_outside(bool angled)
+    {
+        // 6 × 4 box with a square column (perimeter 4) or a diamond column (perimeter 4·√0.5).
+        (double, double)[] column = angled ? [(3, 1), (2.5, 1.5), (3, 2), (3.5, 1.5)] : TestRooms.Square(2.5, 1, 1);
+        var g = TestRooms.Rectangle().WithColumn(column);
+        var sim = Create(g, 500, 1);
+        double perimeter = 20 + (angled ? 4 * Math.Sqrt(0.5) : 4);
+        Assert.Equal(1, sim.LateralAdmittanceLength / perimeter, 5);
+
+        int x = (int)(3.0 / sim.Grid.Dx), z = (int)(1.5 / sim.Grid.Dx); // a cell in the middle of the column
+        Assert.False(sim.IsInside(x, z));
+        Assert.True(sim.IsInside(x, (int)(0.5 / sim.Grid.Dx)));
+    }
+
     [Fact]
     public void P3_energy_is_conserved_with_rigid_walls()
     {

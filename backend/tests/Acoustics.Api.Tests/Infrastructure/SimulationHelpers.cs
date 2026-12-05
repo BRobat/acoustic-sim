@@ -7,10 +7,11 @@ namespace Acoustics.Api.Tests.Infrastructure;
 public static class SimulationHelpers
 {
     /// <summary>Creates a room (version 1) and returns its id.</summary>
-    public static async Task<string> CreateRoomAsync(this HttpClient client, string sourceName = "Speaker L")
+    public static async Task<string> CreateRoomAsync(this HttpClient client, string sourceName = "Speaker L", bool angled = false)
     {
+        var geometry = angled ? TestData.AngledGeometry(sourceName) : TestData.Geometry(sourceName: sourceName);
         var created = await (await client.PostAsJsonAsync("/api/rooms",
-            new { name = "Sim room", geometry = TestData.Geometry(sourceName: sourceName) })).ExpectAsync(HttpStatusCode.Created);
+            new { name = "Sim room", geometry })).ExpectAsync(HttpStatusCode.Created);
         return created!["id"]!.GetValue<string>();
     }
 

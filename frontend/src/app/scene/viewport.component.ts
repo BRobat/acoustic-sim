@@ -1,0 +1,44 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  inject,
+  viewChild,
+} from '@angular/core';
+import { ResultsSync } from './results-sync';
+import { SceneService } from './scene.service';
+
+/** Hosts the single persistent three.js canvas (spec §4.1). All 3D work happens in `SceneService`. */
+@Component({
+  selector: 'app-viewport',
+  providers: [ResultsSync],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'relative block h-full w-full overflow-hidden' },
+  templateUrl: './viewport.component.html',
+  styleUrl: './viewport.component.css',
+})
+export class ViewportComponent {
+  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly scene = inject(SceneService);
+
+  constructor() {
+    inject(ResultsSync);
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      this.scene.attach(this.canvas().nativeElement);
+      destroyRef.onDestroy(() => this.scene.detach());
+    });
+  }
+
+  /** Called by the editor's `F` shortcut. */
+  frameRoom(): void {
+    this.scene.frameRoom();
+  }
+
+  /** Esc during a drag. Returns true if something was cancelled. */
+  cancelDrag(): boolean {
+    return this.scene.cancelDrag();
+  }
+}

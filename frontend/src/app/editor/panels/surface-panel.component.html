@@ -1,0 +1,39 @@
+@if (info(); as s) {
+  <section class="panel-section">
+    <h2 class="panel-title">{{ s.title }}</h2>
+    @if (s.length !== null) {
+      <p class="text-sm text-slate-300">
+        Length <span class="tabular-nums">{{ s.length.toFixed(2) }} m</span>
+        @if (s.angle !== null) {
+          · Angle <span class="tabular-nums">{{ s.angle.toFixed(1) }}°</span>
+        }
+      </p>
+    }
+  </section>
+  <section class="panel-section">
+    <app-material-picker [materialId]="s.materialId" (selected)="setMaterial($event)" />
+  </section>
+  @if (s.length !== null) {
+    <section class="panel-section">
+      <button class="btn w-full" [disabled]="!s.sliceable" (click)="store.sliceSelectedWall()">
+        Slice in middle <kbd class="text-xs text-slate-400">S</kbd>
+      </button>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        <button class="btn" [disabled]="!s.mergePrevious" (click)="store.mergeSelectedWall('previous')"
+                title="Remove the corner at the start of this wall; the longer wall wins">
+          Merge previous
+        </button>
+        <button class="btn" [disabled]="!s.mergeNext" (click)="store.mergeSelectedWall('next')"
+                title="Remove the corner at the end of this wall; the longer wall wins">
+          Merge next
+        </button>
+      </div>
+      <p class="mt-2 text-xs text-slate-400">
+        Drag the wall to move it. Slice it first, then drag one half to make an L, U or T shape.
+        <kbd>Alt</kbd>+click the wall to split it at that point. Drag the corner handles to angle walls.
+        Push a wall onto another one back to back and both disappear: that's how a notch becomes a column, and how a
+        column joins the outer wall again.
+      </p>
+    </section>
+  }
+}

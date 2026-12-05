@@ -1,0 +1,181 @@
+<section class="panel-section">
+  <h2 class="panel-title">Results</h2>
+  @if (store.run(); as run) {
+    <label class="block">
+      <span class="field-label">Run</span>
+      <select class="input" (change)="store.selectRun($any($event.target).value)">
+        @for (r of store.runs(); track r.runId) {
+          <option [value]="r.runId" [selected]="r.runId === run.runId">
+            v{{ r.versionNo }} · {{ r.preset }} · {{ r.createdAt | date: 'short' }}
+          </option>
+        }
+      </select>
+    </label>
+    @if (editor.dirty() && !editor.readOnly()) {
+      <p class="mt-2 text-xs text-amber-300">These results are for saved version {{ run.versionNo }}, without your unsaved changes.</p>
+    }
+    @if (store.waveApproximate()) {
+      <p class="mt-2 text-xs text-amber-300">Wave (FDTD) is approximate: angled walls become a staircase on the wave grid.</p>
+    }
+  } @else {
+    <p class="text-sm text-slate-400">
+      {{ sims.runsLoading() ? 'Loading…' : 'No finished simulation for this version yet.' }}
+    </p>
+    <button class="btn mt-3 w-full" (click)="editor.mode.set('simulate')">Go to Simulate</button>
+  }
+  @if (store.error(); as e) {
+    <p class="mt-2 rounded bg-red-950/60 px-2 py-1.5 text-xs text-red-300">
+      {{ e }} <button class="underline" (click)="store.retry()">Retry</button>
+    </p>
+  }
+</section>
+
+@if (store.run()) {
+  <section class="panel-section">
+    <span class="field-label">Methods</span>
+    <div class="flex gap-2">
+      @for (m of methods; track m) {
+        @let why = store.unavailable(m);
+        <button
+          class="btn flex-1"
+          [disabled]="why !== null"
+          [title]="why ?? ''"
+          [attr.aria-pressed]="store.shown().has(m)"
+          [style.border-color]="why === null && store.shown().has(m) ? colour(m) : null"
+          [class.opacity-50]="!store.shown().has(m)"
+          (click)="store.toggle(m)"
+        >
+          <span class="h-2 w-2 rounded-full" [style.background]="colour(m)"></span>{{ label[m] }}
+        </button>
+      }
+    </div>
+    @for (m of methods; track m) {
+      @if (store.results()[m] && store.unavailable(m); as why) {
+        <p class="mt-2 text-xs text-slate-400">{{ why }}</p>
+      }
+    }
+
+    <span class="field-label mt-3">Show</span>
+    <div class="flex rounded-md border border-slate-700 p-0.5">
+      @for (s of showModes; track s.id) {
+        <button
+          class="flex-1 rounded px-2 py-1 text-sm"
+          [attr.aria-pressed]="store.show() === s.id"
+          [class]="store.show() === s.id ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+          (click)="store.show.set(s.id)"
+        >
+          {{ s.label }}
+        </button>
+      }
+    </div>
+  </section>
+
+  <section class="panel-section">
+    @if (store.show() === 'heatmap') {
+      <span class="field-label">Metric</span>
+      <div class="grid grid-cols-6 gap-1">
+        @for (m of metrics; track m.id) {
+          <button class="btn px-0 text-xs" [class.btn-active]="store.metric() === m.id" [attr.aria-pressed]="store.metric() === m.id" (click)="store.setMetric(m.id)">
+            {{ m.label }}
+          </button>
+        }
+      </div>
+    }
+    <span class="field-label" [class.mt-3]="store.show() === 'heatmap'">Band (Hz)</span>
+    <div class="grid grid-cols-7 gap-1">
+      @for (hz of bands; track hz; let b = $index) {
+        <button class="btn px-0 text-xs" [class.btn-active]="store.band() === b" [attr.aria-pressed]="store.band() === b" (click)="store.band.set(b)">
+          {{ bandLabel(hz) }}
+        </button>
+      }
+      <button
+        class="btn px-0 text-xs"
+        [class.btn-active]="store.band() === 'all'"
+        [attr.aria-pressed]="store.band() === 'all'"
+        [disabled]="store.metric() !== 'spl'"
+        title="Sum of all bands (SPL only)"
+        (click)="store.band.set('all')"
+      >
+        All
+      </button>
+    </div>
+    @if (store.show() === 'animation') {
+      <p class="mt-2 text-xs text-slate-500">The band applies to the receiver plots; animations are broadband.</p>
+    } @else if (store.metric() === 'sti') {
+      <p class="mt-2 text-xs text-slate-500">STI covers all bands; the band applies to the receiver plots.</p>
+    }
+  </section>
+
+  @if (store.show() === 'heatmap') {
+    <section class="panel-section">
+      <h3 class="panel-title">Legend</h3>
+      @if (store.range(); as range) {
+        @for (l of legend(); track l) {
+          <div class="mb-2 flex items-center gap-2 text-xs">
+            <span class="w-9">{{ label[l] }}</span>
+            <span class="h-3 flex-1 rounded" [style.background]="gradient(l)"></span>
+          </div>
+        }
+        <div class="flex justify-between pl-11 text-xs text-slate-400 tabular-nums">
+          <span>{{ value(store.metric(), range.min) }}</span><span>{{ value(store.metric(), range.max) }}</span>
+        </div>
+        @if (legend().length === 2) {
+          <div class="mt-2 flex items-center gap-2 text-xs text-slate-300">
+            <span class="h-3 w-9 rounded" [style.background]="bothColour()"></span>
+            {{ settings.palette() === 'red-green' ? 'Yellow = both high' : 'Both high' }}
+          </div>
+        }
+      } @else {
+        <p class="text-xs text-slate-400">
+          {{ store.loading() || store.layersLoading() ? 'Loading…' : 'No data for this metric and band.' }}
+        </p>
+      }
+      <label class="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" class="accent-sky-500" [checked]="store.smooth()" (change)="store.smooth.set($any($event.target).checked)" />
+        Smooth
+      </label>
+    </section>
+  } @else {
+    <section class="panel-section">
+      <div class="flex items-center gap-2">
+        <button class="btn w-16" [disabled]="!store.durationMs()" (click)="store.togglePlay()">
+          {{ store.playing() ? 'Pause' : 'Play' }}
+        </button>
+        <input
+          type="range"
+          class="min-w-0 flex-1 accent-sky-500"
+          aria-label="Time"
+          min="0"
+          step="0.1"
+          [max]="store.durationMs()"
+          [value]="store.timeMs()"
+          (input)="store.timeMs.set(+$any($event.target).value)"
+        />
+        <span class="w-16 text-right text-xs tabular-nums">{{ store.timeMs().toFixed(1) }} ms</span>
+      </div>
+      <span class="field-label mt-3">Speed</span>
+      <div class="flex gap-1">
+        @for (s of speeds; track s) {
+          <button class="btn flex-1 text-xs" [class.btn-active]="store.speed() === s" [attr.aria-pressed]="store.speed() === s" (click)="store.speed.set(s)">
+            1/{{ round(1 / s) }}×
+          </button>
+        }
+      </div>
+      <label class="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" class="accent-sky-500" [checked]="store.showPaths()" (change)="store.showPaths.set($any($event.target).checked)" />
+        Show paths
+      </label>
+    </section>
+  }
+
+  <section class="panel-section">
+    <label class="block">
+      <span class="field-label">Colours</span>
+      <select class="input" (change)="settings.palette.set($any($event.target).value)">
+        <option value="red-green" [selected]="settings.palette() === 'red-green'">Red / green</option>
+        <option value="colour-blind" [selected]="settings.palette() === 'colour-blind'">Orange / blue (colour-blind safe)</option>
+      </select>
+    </label>
+    <p class="mt-2 text-xs text-slate-400">Click a receiver to see its plots and metrics.</p>
+  </section>
+}

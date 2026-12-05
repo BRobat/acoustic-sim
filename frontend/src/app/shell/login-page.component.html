@@ -1,0 +1,17 @@
+<main class="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-8 text-center shadow-xl">
+  <h1 class="text-xl font-semibold tracking-tight text-sky-400">acoustic-sim</h1>
+  <p class="mt-2 text-sm text-slate-400">Design a room and simulate how it sounds.</p>
+
+  @if (error() === 'google') {
+    <p class="mt-5 rounded bg-red-950/60 px-3 py-2 text-sm text-red-300">
+      Google sign-in didn't complete. Please try again.
+    </p>
+  } @else if (auth.error(); as e) {
+    <p class="mt-5 rounded bg-red-950/60 px-3 py-2 text-sm text-red-300">{{ e }}</p>
+  }
+
+  <button class="btn btn-primary mt-6 w-full py-2" (click)="signIn()">Sign in with Google</button>
+  @if (mock) {
+    <p class="mt-3 text-xs text-slate-500">Mock API: signs in as a dev user without Google.</p>
+  }
+</main>
