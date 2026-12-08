@@ -74,14 +74,14 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
         // ── Animation ──
         pacer.Step(0.75, "animation");
         AnimationResult animation = wave is null
-            ? RayPaths(g, model.SpeedOfSound, s.Animation, blobs)
+            ? RayPaths(g, room, model.SpeedOfSound, s.Animation, blobs)
             : WaveSlice(g, model.SpeedOfSound, wave, s, blobs, ct);
         pacer.Step(0.95, "writing results");
 
         var metadata = new ResultMetadata(
             JobId: Guid.Empty,
             Method: method,
-            ApproximateGeometry: method == SimulationMethod.Wave && g.HasAngledWalls(),
+            ApproximateGeometry: method == SimulationMethod.Wave && RoomShape.IsStaircased(g),
             BandsHz: Bands.CentersHz,
             ValidBands: valid,
             ValidUpToHz: validUpTo,
@@ -116,10 +116,12 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
             {
                 double x = grid.X(i), z = grid.Z(k);
                 if (!g.IsInside(x, z)) continue;
+                double cy = g.FloorY(x, z) + y;
+                if (cy >= g.CeilingY(x, z)) continue;
                 int cell = k * nx + i;
                 mask[cell] = 1;
 
-                var m = model.At(new Vec3(x, y, z)).Metrics(valid, hasSti);
+                var m = model.At(new Vec3(x, cy, z)).Metrics(valid, hasSti);
                 for (int b = 0; b < Bands.Count; b++)
                 {
                     int idx = b * cells + cell; // [6, nz, nx]
@@ -151,7 +153,7 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
     }
 
     /// <summary>Specular ray paths from the first source, bouncing off walls, floor and ceiling.</summary>
-    private static RayPathsAnimation RayPaths(RoomGeometry g, double c, AnimationSettings anim, List<OutputBlob> blobs)
+    private static RayPathsAnimation RayPaths(RoomGeometry g, RoomModel room, double c, AnimationSettings anim, List<OutputBlob> blobs)
     {
         int paths = g.Sources.Count == 0 ? 0 : anim.RayPaths;
         var data = new float[paths * RayMaxPoints * 4];
@@ -168,7 +170,7 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
                 (data[o], data[o + 1], data[o + 2], data[o + 3]) = ((float)pos.X, (float)pos.Y, (float)pos.Z, (float)t);
                 if (t >= anim.MaxSeconds) break;
 
-                if (NextHit(g, pos, dir) is not { } hit) break;
+                if (NextHit(room, pos, dir) is not { } hit) break;
                 double tNext = t + hit.Distance / c;
                 if (tNext > anim.MaxSeconds) // stop exactly at the animation's end
                 {
@@ -188,28 +190,18 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
             "[paths, maxPoints, 4] = x, y, z, t; unused points have t = NaN");
     }
 
-    private static (double Distance, Vec3 Normal)? NextHit(RoomGeometry g, Vec3 p, Vec3 d)
+    private static (double Distance, Vec3 Normal)? NextHit(RoomModel room, Vec3 p, Vec3 d)
     {
         const double eps = 1e-9;
         double best = double.PositiveInfinity;
         Vec3 normal = default;
-
-        if (d.Y < -eps) { double u = -p.Y / d.Y; if (u > eps && u < best) (best, normal) = (u, Vec3.UnitY); }
-        if (d.Y > eps) { double u = (g.Height - p.Y) / d.Y; if (u > eps && u < best) (best, normal) = (u, -Vec3.UnitY); }
-
-        foreach (var (a, b, _) in g.WallSegments()) // outer walls and column walls
+        foreach (var surface in room.Surfaces)
         {
-            double ex = b.X - a.X, ez = b.Z - a.Z;
-            double denom = d.X * ez - d.Z * ex;
-            if (Math.Abs(denom) < eps) continue;
-            double wx = a.X - p.X, wz = a.Z - p.Z;
-            double u = (wx * ez - wz * ex) / denom;     // along the ray
-            double v = (wx * d.Z - wz * d.X) / denom;   // along the wall, 0..1
-            if (u > eps && u < best && v >= 0 && v <= 1)
-            {
-                double len = Math.Sqrt(ex * ex + ez * ez);
-                (best, normal) = (u, new Vec3(-ez / len, 0, ex / len)); // inward normal (spec §3.3)
-            }
+            double facing = d.Dot(surface.Normal);
+            if (facing > -eps) continue;
+            double u = (surface.Polygon[0] - p).Dot(surface.Normal) / facing;
+            if (u > eps && u < best && Polygon3.Contains(surface.Polygon, surface.Holes, surface.Normal, p + d * u, 1e-6))
+                (best, normal) = (u, surface.Normal);
         }
         return double.IsFinite(best) ? (best, normal) : null;
     }

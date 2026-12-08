@@ -12,20 +12,25 @@ namespace Acoustics.Solvers.Wave;
 /// The FDTD kernel (spec §7.4): pressure at cell centres, velocity on the faces between cells, stepped in turn.
 /// <para>
 /// Velocities are stored as u = ρc·v, so ρ and c drop out and one number is left: λ = c·Δt/Δ.
-/// The room is a vertical prism, so a column of cells (fixed x, z) is completely inside or outside. Memory is laid out
-/// [x][z][y]: the inner loop runs up one column, without any inside/outside tests, several cells at a time (SIMD).
+/// Memory is laid out [x][z][y]. Each column of cells (fixed x, z) is air from its floor cell up to its ceiling cell
+/// (<see cref="Lo"/> … <see cref="Hi"/>, half-open), so the inner loop runs up one column, without any inside/outside
+/// tests, several cells at a time (SIMD). Cells outside that range stay 0 and are never read as air.
 /// </para>
 /// <para>
-/// Walls: u_n = ξ·p with ξ = ρc/Z. Velocities on wall faces stay 0 in memory; the flow into the wall is part of the
-/// pressure update, using the average of the old and new pressure. That form can only remove energy.
+/// Boundaries: u_n = ξ·p with ξ = ρc/Z. Velocities on boundary faces stay 0 in memory; the flow into the boundary is
+/// part of the pressure update, using the average of the old and new pressure. That form can only remove energy.
+/// Every boundary face (side, floor or ceiling of an air cell) belongs to the nearest surface. A surface that the grid
+/// follows as a staircase (angled wall, slope) has more face area than it really has, so each surface's ξ is scaled
+/// by area / (faces · Δ²): the staircase then absorbs like the real surface. For a surface on cell faces the factor is 1.
 /// </para>
 /// </summary>
 internal sealed class FdtdSimulation
 {
     private readonly float[] _p, _ux, _uy, _uz;
-    private readonly bool[] _inside;          // [x·nz + z]
-    private readonly float[] _lateral;        // Σ ξ of the column's side walls
-    private readonly float _floor, _ceiling;  // ξ of floor and ceiling
+    private readonly int[] _lo, _hi;           // [x·nz + z]: the column's air cells are lo ≤ y < hi
+    // The pressure update of a column in runs of cells with the same boundary admittance: runs _runFirst[c] … _runFirst[c + 1].
+    private readonly int[] _runFirst, _runY0, _runY1;
+    private readonly float[] _runKeep, _runFlow;
     private readonly float _lambda;
     private readonly int _first, _strideZ, _strideX;
     private readonly (int From, int To)[] _chunks; // x ranges, the units of parallel work
@@ -33,7 +38,14 @@ internal sealed class FdtdSimulation
 
     public FdtdGrid Grid { get; }
     public double OriginX { get; }
+    public double OriginY => Grid.OriginY;
     public double OriginZ { get; }
+
+    /// <summary>For tests: Σ over all boundary faces of β · face area (Δ²). Equals Σ ξ·area over the surfaces that got faces.</summary>
+    internal double BoundaryAdmittanceArea { get; }
+
+    /// <summary>For tests: how many boundary faces each surface got.</summary>
+    internal IReadOnlyList<int> FacesPerSurface { get; }
 
     /// <param name="xi">Wall admittance ξ = ρc/Z per surface, in the order of <see cref="RoomModel.Surfaces"/>.</param>
     public FdtdSimulation(RoomGeometry g, RoomModel room, FdtdGrid grid, IReadOnlyList<double> xi)
@@ -53,17 +65,20 @@ internal sealed class FdtdSimulation
         _first = _strideX + 16; // one empty plane in front, so x−1 and z−1 always exist
         (_p, _ux, _uy, _uz) = (new float[length], new float[length], new float[length], new float[length]);
 
-        _inside = new bool[nx * nz];
+        // A cell is air when its centre is inside the plan and between the floor and the ceiling above that point.
+        (_lo, _hi) = (new int[nx * nz], new int[nx * nz]);
         for (int x = 0; x < nx; x++)
             for (int z = 0; z < nz; z++)
-                _inside[x * nz + z] = g.IsInside(OriginX + (x + 0.5) * grid.Dx, OriginZ + (z + 0.5) * grid.Dx);
+            {
+                double cx = OriginX + (x + 0.5) * grid.Dx, cz = OriginZ + (z + 0.5) * grid.Dx;
+                if (!g.IsInside(cx, cz)) continue;
+                int lo = Math.Max(0, (int)Math.Floor((g.FloorY(cx, cz) - OriginY) / grid.Dx + 0.5 + 1e-9));
+                int hi = Math.Min(ny, (int)Math.Floor((g.CeilingY(cx, cz) - OriginY) / grid.Dx + 0.5 - 1e-9));
+                if (hi > lo) (_lo[Column(x, z)], _hi[Column(x, z)]) = (lo, hi);
+            }
 
-        for (int s = 0; s < room.Surfaces.Count; s++)
-        {
-            if (room.Surfaces[s].Kind == SurfaceKind.Floor) _floor = (float)xi[s];
-            if (room.Surfaces[s].Kind == SurfaceKind.Ceiling) _ceiling = (float)xi[s];
-        }
-        _lateral = LateralAdmittance(room, xi);
+        (_runFirst, _runY0, _runY1, _runKeep, _runFlow, double area, int[] counts) = Boundaries(room, xi);
+        (BoundaryAdmittanceArea, FacesPerSurface) = (area, counts);
 
         _threads = SolverThreads.Count(nx);
         int chunks = Math.Min(nx, _threads * 4); // more chunks than threads: fast cores take more of them
@@ -71,53 +86,90 @@ internal sealed class FdtdSimulation
     }
 
     /// <summary>
-    /// Σ ξ of the side walls touching each column. Every lateral boundary face (an inside column next to an outside one,
-    /// which may be inside a room column, i.e. a hole) belongs to the nearest wall of any loop. An angled wall becomes a staircase with more faces than its length needs, so each
-    /// wall's ξ is scaled by length / (faces · Δ): the staircase then absorbs like the real wall (spec §7.4).
-    /// For an axis-aligned wall on the snap grid the factor is exactly 1.
+    /// Finds every boundary face, gives it to the nearest surface, scales each surface's ξ to its true area, and
+    /// turns the per-cell sums into runs of equal coefficients per column.
     /// </summary>
-    private float[] LateralAdmittance(RoomModel room, IReadOnlyList<double> xi)
+    private (int[] First, int[] Y0, int[] Y1, float[] Keep, float[] Flow, double Area, int[] Counts) Boundaries(RoomModel room, IReadOnlyList<double> xi)
     {
         var (nx, nz, dx) = (Grid.Nx, Grid.Nz, Grid.Dx);
-        var walls = Enumerable.Range(0, room.Surfaces.Count).Where(s => room.Surfaces[s].Kind == SurfaceKind.Wall).ToArray();
-        var ends = walls.Select(s => (A: new Vertex("", room.Surfaces[s].Polygon[0].X, room.Surfaces[s].Polygon[0].Z),
-                                       B: new Vertex("", room.Surfaces[s].Polygon[1].X, room.Surfaces[s].Polygon[1].Z))).ToArray();
+        var surfaces = room.Surfaces;
 
-        // Pass 1: which wall owns each boundary face (column, side).
-        var faces = new List<(int Column, int Wall)>();
-        var counts = new int[walls.Length];
+        // Pass 1: the faces of every column, in column order, with their surface.
+        var faces = new List<(int Column, int Y, int Surface)>();
+        var counts = new int[surfaces.Count];
         (int Dx, int Dz)[] sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+        void Face(int column, int y, double fx, double fy, double fz)
+        {
+            var point = new Vec3(fx, fy, fz);
+            int best = 0;
+            double bestDistance = double.PositiveInfinity;
+            for (int s = 0; s < surfaces.Count; s++)
+            {
+                var surface = surfaces[s];
+                double plane = Math.Abs((point - surface.Polygon[0]).Dot(surface.Normal));
+                if (plane >= bestDistance) continue; // the plane is a lower bound for the polygon
+                double d = Polygon3.Distance(surface.Polygon, surface.Holes, surface.Normal, point);
+                if (d < bestDistance) (best, bestDistance) = (s, d);
+            }
+            faces.Add((column, y, best));
+            counts[best]++;
+        }
         for (int x = 0; x < nx; x++)
             for (int z = 0; z < nz; z++)
             {
-                if (!_inside[Column(x, z)]) continue;
+                int c = Column(x, z), lo = _lo[c], hi = _hi[c];
+                if (hi <= lo) continue;
+                double cx = OriginX + (x + 0.5) * dx, cz = OriginZ + (z + 0.5) * dx;
+                Face(c, lo, cx, OriginY + lo * dx, cz);
+                Face(c, hi - 1, cx, OriginY + hi * dx, cz);
                 foreach (var (sx, sz) in sides)
                 {
-                    if (IsInside(x + sx, z + sz)) continue;
-                    double fx = OriginX + (x + 0.5 + sx * 0.5) * dx, fz = OriginZ + (z + 0.5 + sz * 0.5) * dx;
-                    int best = 0;
-                    double bestDistance = double.PositiveInfinity;
-                    for (int w = 0; w < walls.Length; w++)
-                    {
-                        double d = PolygonMath.DistanceToSegment(ends[w].A, ends[w].B, fx, fz);
-                        if (d < bestDistance) (best, bestDistance) = (w, d);
-                    }
-                    faces.Add((Column(x, z), best));
-                    counts[best]++;
+                    var (nlo, nhi) = Range(x + sx, z + sz);
+                    for (int y = lo; y < hi; y++)
+                        if (y < nlo || y >= nhi)
+                            Face(c, y, cx + sx * dx / 2, OriginY + (y + 0.5) * dx, cz + sz * dx / 2);
                 }
             }
 
-        // Pass 2: add each face's scaled admittance to its column.
-        var lateral = new float[nx * nz];
-        var perFace = walls.Select((s, w) => counts[w] == 0 ? 0 : xi[s] * room.Surfaces[s].Area / room.Height / (counts[w] * dx)).ToArray();
-        foreach (var (column, wall) in faces) lateral[column] += (float)perFace[wall];
-        return lateral;
+        // Pass 2: per column, add up each cell's faces and cut the column into runs of equal β.
+        var perFace = surfaces.Select((s, i) => counts[i] == 0 ? 0 : xi[i] * s.Area / (counts[i] * dx * dx)).ToArray();
+        double total = faces.Sum(f => perFace[f.Surface]) * dx * dx;
+        var first = new int[nx * nz + 1];
+        var (y0s, y1s, keeps, flows) = (new List<int>(), new List<int>(), new List<float>(), new List<float>());
+        var beta = new double[Grid.Ny];
+        int next = 0;
+        for (int c = 0; c < nx * nz; c++)
+        {
+            first[c] = y0s.Count;
+            int lo = _lo[c], hi = _hi[c];
+            if (hi <= lo) continue;
+            Array.Clear(beta, lo, hi - lo);
+            for (; next < faces.Count && faces[next].Column == c; next++) beta[faces[next].Y] += perFace[faces[next].Surface];
+            for (int y = lo; y < hi;)
+            {
+                int end = y + 1;
+                while (end < hi && beta[end] == beta[y]) end++;
+                var (k, f) = Coefficients((float)beta[y]);
+                y0s.Add(y); y1s.Add(end); keeps.Add(k); flows.Add(f);
+                y = end;
+            }
+        }
+        first[nx * nz] = y0s.Count;
+        return (first, y0s.ToArray(), y1s.ToArray(), keeps.ToArray(), flows.ToArray(), total, counts);
     }
 
-    /// <summary>For tests: Σ over all lateral boundary faces of ξ · face width (Δ). Equals Σ ξ·length over the walls.</summary>
-    internal double LateralAdmittanceLength => _lateral.Sum(v => (double)v) * Grid.Dx;
+    /// <summary>The air cells of column (x, z): lo ≤ y &lt; hi; (0, 0) outside the room or the grid.</summary>
+    public (int Lo, int Hi) Range(int x, int z) =>
+        x >= 0 && z >= 0 && x < Grid.Nx && z < Grid.Nz ? (_lo[Column(x, z)], _hi[Column(x, z)]) : (0, 0);
 
-    public bool IsInside(int x, int z) => x >= 0 && z >= 0 && x < Grid.Nx && z < Grid.Nz && _inside[Column(x, z)];
+    public int Lo(int x, int z) => Range(x, z).Lo;
+    public int Hi(int x, int z) => Range(x, z).Hi;
+
+    /// <summary>Is column (x, z) inside the room (at least one air cell)?</summary>
+    public bool IsInside(int x, int z) { var (lo, hi) = Range(x, z); return hi > lo; }
+
+    /// <summary>Is cell (x, y, z) air?</summary>
+    public bool IsAir(int x, int y, int z) { var (lo, hi) = Range(x, z); return y >= lo && y < hi; }
 
     /// <summary>Index of a cell in the field arrays.</summary>
     public int Index(int x, int y, int z) => _first + x * _strideX + z * _strideZ + y;
@@ -181,7 +233,7 @@ internal sealed class FdtdSimulation
     private void Velocities(int x)
     {
         for (int z = 0; z < Grid.Nz; z++)
-            if (_inside[Column(x, z)]) Velocities(x, z);
+            if (_hi[Column(x, z)] > _lo[Column(x, z)]) Velocities(x, z);
     }
 
     /// <summary>Velocity and pressure together, column by column, while the data is still in the CPU cache.</summary>
@@ -189,18 +241,26 @@ internal sealed class FdtdSimulation
     {
         for (int z = 0; z < Grid.Nz; z++)
         {
-            if (!_inside[Column(x, z)]) continue;
+            if (_hi[Column(x, z)] <= _lo[Column(x, z)]) continue;
             if (velocities) Velocities(x, z);
             Pressures(x, z);
         }
     }
 
+    /// <summary>
+    /// The faces after each air cell: up the column (not the top one, which is the ceiling), and towards x + 1 and
+    /// z + 1 only where the neighbour's cell is air too. Any other face is a boundary and stays 0.
+    /// </summary>
     private void Velocities(int x, int z)
     {
-        int at = Index(x, 0, z), ny = Grid.Ny;
-        if (IsInside(x + 1, z)) Gradient(_ux, at, _strideX, ny);
-        if (IsInside(x, z + 1)) Gradient(_uz, at, _strideZ, ny);
-        Gradient(_uy, at, 1, ny - 1);
+        var (lo, hi) = Range(x, z);
+        var (xlo, xhi) = Range(x + 1, z);
+        var (zlo, zhi) = Range(x, z + 1);
+        int a = Math.Max(lo, xlo), b = Math.Min(hi, xhi);
+        if (b > a) Gradient(_ux, Index(x, a, z), _strideX, b - a);
+        a = Math.Max(lo, zlo); b = Math.Min(hi, zhi);
+        if (b > a) Gradient(_uz, Index(x, a, z), _strideZ, b - a);
+        if (hi - lo > 1) Gradient(_uy, Index(x, lo, z), 1, hi - lo - 1);
     }
 
     /// <summary>u[i] −= λ·(p[i + offset] − p[i])</summary>
@@ -221,21 +281,24 @@ internal sealed class FdtdSimulation
 
     private void Pressures(int x, int z)
     {
-        int at = Index(x, 0, z), ny = Grid.Ny;
-        float side = _lateral[Column(x, z)];
-        float bottom = _p[at], top = _p[at + ny - 1];
+        int c = Column(x, z);
+        for (int r = _runFirst[c]; r < _runFirst[c + 1]; r++)
+            Pressures(Index(x, _runY0[r], z), _runY1[r] - _runY0[r], _runKeep[r], _runFlow[r]);
+    }
 
-        var (keep, flow) = Coefficients(side);
-        ref float p = ref MemoryMarshal.GetReference(_p.AsSpan(at, ny));
-        ref float x1 = ref MemoryMarshal.GetReference(_ux.AsSpan(at, ny));
-        ref float x0 = ref MemoryMarshal.GetReference(_ux.AsSpan(at - _strideX, ny));
-        ref float z1 = ref MemoryMarshal.GetReference(_uz.AsSpan(at, ny));
-        ref float z0 = ref MemoryMarshal.GetReference(_uz.AsSpan(at - _strideZ, ny));
-        ref float y1 = ref MemoryMarshal.GetReference(_uy.AsSpan(at, ny));
-        ref float y0 = ref MemoryMarshal.GetReference(_uy.AsSpan(at - 1, ny));
+    /// <summary>p = keep·p − flow·(outflow through the six faces), for <paramref name="count"/> cells up from <paramref name="at"/>.</summary>
+    private void Pressures(int at, int count, float keep, float flow)
+    {
+        ref float p = ref MemoryMarshal.GetReference(_p.AsSpan(at, count));
+        ref float x1 = ref MemoryMarshal.GetReference(_ux.AsSpan(at, count));
+        ref float x0 = ref MemoryMarshal.GetReference(_ux.AsSpan(at - _strideX, count));
+        ref float z1 = ref MemoryMarshal.GetReference(_uz.AsSpan(at, count));
+        ref float z0 = ref MemoryMarshal.GetReference(_uz.AsSpan(at - _strideZ, count));
+        ref float y1 = ref MemoryMarshal.GetReference(_uy.AsSpan(at, count));
+        ref float y0 = ref MemoryMarshal.GetReference(_uy.AsSpan(at - 1, count));
         var keepV = new Vector<float>(keep);
         var flowV = new Vector<float>(flow);
-        nuint i = 0, n = (nuint)ny, width = (nuint)Vector<float>.Count;
+        nuint i = 0, n = (nuint)count, width = (nuint)Vector<float>.Count;
         for (; i + width <= n; i += width)
         {
             var outflow = Vector.LoadUnsafe(ref x1, i) - Vector.LoadUnsafe(ref x0, i)
@@ -243,18 +306,7 @@ internal sealed class FdtdSimulation
                 + (Vector.LoadUnsafe(ref y1, i) - Vector.LoadUnsafe(ref y0, i));
             (keepV * Vector.LoadUnsafe(ref p, i) - flowV * outflow).StoreUnsafe(ref p, i);
         }
-        for (int y = (int)i; y < ny; y++) _p[at + y] = keep * _p[at + y] - flow * Outflow(at + y);
-
-        // The lowest and highest cell also touch floor and ceiling: redo them with their own coefficients.
-        if (ny == 1) { End(0, bottom, side + _floor + _ceiling); return; }
-        End(0, bottom, side + _floor);
-        End(ny - 1, top, side + _ceiling);
-
-        void End(int y, float old, float beta)
-        {
-            var (k, f) = Coefficients(beta);
-            _p[at + y] = k * old - f * Outflow(at + y);
-        }
+        for (int k = at + (int)i; k < at + count; k++) _p[k] = keep * _p[k] - flow * Outflow(k);
     }
 
     private float Outflow(int i) => _ux[i] - _ux[i - _strideX] + (_uz[i] - _uz[i - _strideZ]) + (_uy[i] - _uy[i - 1]);

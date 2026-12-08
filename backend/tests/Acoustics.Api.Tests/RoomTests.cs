@@ -49,6 +49,37 @@ public sealed class RoomTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_room_with_floor_and_ceiling_panels_round_trips_as_version_3()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var foam = (await (await client.PostAsJsonAsync("/api/materials", TestData.Material())).ExpectAsync(HttpStatusCode.Created))!["id"]!.GetValue<string>();
+        var id = await CreateRoomAsync(client, geometry: TestData.PanelGeometry(panelMaterial: foam));
+
+        var saved = (await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK))!["geometry"]!;
+
+        Assert.Equal(3, saved["schemaVersion"]!.GetValue<int>());
+        var expected = TestData.PanelGeometry(panelMaterial: foam);
+        Assert.True(JsonNode.DeepEquals(expected["floor"], saved["floor"]), saved["floor"]!.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(expected["ceiling"], saved["ceiling"]), saved["ceiling"]!.ToJsonString());
+
+        var version = (await (await client.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.OK))!;
+        Assert.Contains(version["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == foam);
+    }
+
+    [Fact]
+    public async Task A_panel_ceiling_too_low_returns_422_headroom()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var geometry = TestData.PanelGeometry();
+        geometry["floor"]!["right"]!["plane"]!["y"] = 3.2; // the ceiling is ~3.53 m at x = 3: 0.33 m of headroom
+        var body = new JsonObject { ["name"] = "Bad", ["geometry"] = geometry };
+
+        var problem = await (await client.PostAsJsonAsync("/api/rooms", body)).ExpectAsync(HttpStatusCode.UnprocessableEntity);
+
+        Assert.Contains(problem!["errors"]!.AsArray(), e => e!["code"]!.GetValue<string>() == "geometry.headroom");
+    }
+
+    [Fact]
     public async Task A_version_1_room_still_saves_and_reads_back_with_empty_holes()
     {
         var (client, _) = await factory.CreateUserClientAsync();

@@ -21,7 +21,7 @@ public sealed class FdtdKernelTests
         var cells = new List<int>();
         for (int x = 0; x < sim.Grid.Nx; x++)
             for (int z = 0; z < sim.Grid.Nz; z++)
-                for (int y = 0; sim.IsInside(x, z) && y < sim.Grid.Ny; y++) cells.Add(sim.Index(x, y, z));
+                for (int y = sim.Lo(x, z); y < sim.Hi(x, z); y++) cells.Add(sim.Index(x, y, z));
         double e = cells.Sum(i => (double)sim.Pressure[i] * sim.Pressure[i]);
         var old = cells.Select(i => (sim.Velocity(0, i), sim.Velocity(1, i), sim.Velocity(2, i))).ToArray();
         step();
@@ -39,13 +39,13 @@ public sealed class FdtdKernelTests
     [InlineData(new double[] { 0, 0, 6, 0, 0, 1.3 })]                       // a thin triangle with a shallow wall
     public void Staircase_walls_absorb_like_the_real_walls(double[] xz)
     {
-        // With ξ = 1 everywhere, Σ ξ · face width over all side faces must equal the perimeter, however the walls are cut.
+        // With ξ = 1 everywhere, Σ β · face area over all boundary faces must equal the room's surface area, however
+        // the walls are cut, and every surface must own faces.
         var points = Enumerable.Range(0, xz.Length / 2).Select(i => (xz[2 * i], xz[2 * i + 1])).ToArray();
         var g = TestRooms.FromPoints(points, "medium");
         var sim = Create(g, 500, 1);
-        double perimeter = points.Select((p, i) => Math.Sqrt(Math.Pow(points[(i + 1) % points.Length].Item1 - p.Item1, 2)
-            + Math.Pow(points[(i + 1) % points.Length].Item2 - p.Item2, 2))).Sum();
-        Assert.Equal(1, sim.LateralAdmittanceLength / perimeter, 5);
+        Assert.Equal(1, sim.BoundaryAdmittanceArea / TestRooms.Model(g).TotalSurfaceArea, 5);
+        Assert.All(sim.FacesPerSurface, n => Assert.True(n > 0));
     }
 
     [Theory]
@@ -57,8 +57,8 @@ public sealed class FdtdKernelTests
         (double, double)[] column = angled ? [(3, 1), (2.5, 1.5), (3, 2), (3.5, 1.5)] : TestRooms.Square(2.5, 1, 1);
         var g = TestRooms.Rectangle().WithColumn(column);
         var sim = Create(g, 500, 1);
-        double perimeter = 20 + (angled ? 4 * Math.Sqrt(0.5) : 4);
-        Assert.Equal(1, sim.LateralAdmittanceLength / perimeter, 5);
+        Assert.Equal(1, sim.BoundaryAdmittanceArea / TestRooms.Model(g).TotalSurfaceArea, 5);
+        Assert.All(sim.FacesPerSurface, n => Assert.True(n > 0));
 
         int x = (int)(3.0 / sim.Grid.Dx), z = (int)(1.5 / sim.Grid.Dx); // a cell in the middle of the column
         Assert.False(sim.IsInside(x, z));
@@ -146,5 +146,77 @@ public sealed class FdtdKernelTests
             return sim.Pressure.ToArray();
         }
         Assert.True(Once().AsSpan().SequenceEqual(Once()));
+    }
+
+    // ── floor and ceiling panels ──
+
+    /// <summary>6 × 4 m: floor right half (x &gt; 3) raised 0.6 m, and a gable ceiling (2.5 m at the sides, 4 m at x = 3).</summary>
+    private static RoomGeometry SteppedGable()
+    {
+        double tilt = Math.Atan(1.5 / 3) * 180 / Math.PI;
+        return TestRooms.Rectangle() with
+        {
+            SchemaVersion = 3,
+            Floor = new PanelNode("fs", Cut: new CutLine(3, 0, 3, 4), Left: new PanelNode("fL", "medium"), Right: new PanelNode("fR", "medium", new Plane(0.6))),
+            Ceiling = new PanelNode("cs", Cut: new CutLine(3, 0, 3, 4),
+                Left: new PanelNode("cL", "medium", new Plane(2.5, new CutLine(0, 4, 0, 0), tilt)),
+                Right: new PanelNode("cR", "medium", new Plane(2.5, new CutLine(6, 0, 6, 4), tilt))),
+        };
+    }
+
+    [Fact]
+    public void Columns_follow_the_floor_and_ceiling_panels()
+    {
+        var sim = Create(SteppedGable(), 500, 1);
+        double dx = sim.Grid.Dx;
+        Assert.Equal(0, sim.OriginY, 9);
+        Assert.Equal((int)Math.Round(4 / dx), sim.Grid.Ny);
+        int Col(double v) => (int)(v / dx);
+        Assert.Equal(0, sim.Lo(Col(1), Col(2)));
+        Assert.Equal((int)Math.Round(0.6 / dx), sim.Lo(Col(5), Col(2)));
+        // The ceiling is 2.5 m at the walls and 4 m at the ridge.
+        Assert.InRange(sim.Hi(0, Col(2)) * dx, 2.45, 2.55);
+        Assert.InRange(sim.Hi(Col(3) - 1, Col(2)) * dx, 3.9, 4.0);
+    }
+
+    [Fact]
+    public void Steps_and_slopes_absorb_like_the_real_surfaces()
+    {
+        var g = SteppedGable();
+        var sim = Create(g, 500, 1);
+        Assert.Equal(1, sim.BoundaryAdmittanceArea / TestRooms.Model(g).TotalSurfaceArea, 5);
+        Assert.All(sim.FacesPerSurface, n => Assert.True(n > 0));
+    }
+
+    [Fact]
+    public void P3_energy_is_conserved_in_a_stepped_room_with_rigid_walls()
+    {
+        // Would catch a leak through a solid cell: a gradient against a cell that stays 0 is a pressure-release face.
+        var sim = Create(SteppedGable(), 300, 0);
+        double dx = sim.Grid.Dx;
+        sim.AddPressure(sim.Index((int)(2 / dx), (int)(1 / dx), (int)(1 / dx)), 1);
+        sim.AddVelocity(0, sim.Index((int)(4 / dx), (int)(1.5 / dx), (int)(3 / dx)), 0.5f);
+        double before = Energy(sim, () => Steps(sim, 1));
+        Steps(sim, 10_000);
+        double after = Energy(sim, () => Steps(sim, 1));
+        Assert.Equal(1, after / before, 0.001);
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(20.0)]
+    public void Absorbing_panels_only_remove_energy(double xi)
+    {
+        var sim = Create(SteppedGable(), 300, xi);
+        double dx = sim.Grid.Dx;
+        sim.AddPressure(sim.Index((int)(2 / dx), (int)(1 / dx), (int)(1 / dx)), 1);
+        double last = double.PositiveInfinity;
+        for (int i = 0; i < 20; i++)
+        {
+            double e = Energy(sim, () => Steps(sim, 1));
+            Assert.True(e < last, $"energy rose from {last} to {e}");
+            last = e;
+            Steps(sim, 100);
+        }
     }
 }

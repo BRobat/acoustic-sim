@@ -52,6 +52,27 @@ public static class TestRooms
     public static (double X, double Z)[] Square(double x, double z, double size) =>
         [(x, z), (x, z + size), (x + size, z + size), (x + size, z)];
 
+    /// <summary>Replaces the floor with a panel tree and switches to schema version 3.</summary>
+    public static RoomGeometry WithFloor(this RoomGeometry g, PanelNode floor) => g with { SchemaVersion = 3, Floor = floor };
+
+    /// <summary>Replaces the ceiling with a panel tree and switches to schema version 3.</summary>
+    public static RoomGeometry WithCeiling(this RoomGeometry g, PanelNode ceiling) => g with { SchemaVersion = 3, Ceiling = ceiling };
+
+    /// <summary>A panel; flat at <paramref name="y"/> when given, else at the default height.</summary>
+    public static PanelNode Leaf(string id, string material, double? y = null) =>
+        new(id, material, y is { } h ? new Plane(h) : null);
+
+    /// <summary>A panel tilted around a hinge line: height <paramref name="y"/> on the hinge, rising to its left.</summary>
+    public static PanelNode Tilted(string id, string material, double y, (double X, double Z) a, (double X, double Z) b, double tiltDeg) =>
+        new(id, material, new Plane(y, new CutLine(a.X, a.Z, b.X, b.Z), tiltDeg));
+
+    /// <summary>A split along the line a → b; <paramref name="left"/> is the part to the left of it.</summary>
+    public static PanelNode Split(string id, (double X, double Z) a, (double X, double Z) b, PanelNode left, PanelNode right) =>
+        new(id, Cut: new CutLine(a.X, a.Z, b.X, b.Z), Left: left, Right: right);
+
+    /// <summary>The line x = <paramref name="x"/> through a room 4 m deep: its left side is x &lt; <paramref name="x"/>.</summary>
+    public static ((double, double) A, (double, double) B) AtX(double x) => ((x, 0), (x, 4));
+
     public static SoundSource Source(string id, double x, double y, double z) => new(
         id, "Speaker", new Vec3(x, y, z), SourcePattern.Cardioid, 45, 0,
         new SourceLevel(90, SpectrumPreset.Pink, null));

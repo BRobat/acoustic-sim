@@ -23,6 +23,10 @@ public sealed class RoomValidator(RoomValidationOptions options)
     public const double MinTemperatureC = -20, MaxTemperatureC = 50;
     public const double MinHeatmapSpacing = 0.05, MaxHeatmapSpacing = 5.0;
 
+    /// <summary>Floor and ceiling panels: steepest tilt (degrees) and most panels per tree.</summary>
+    public const double MaxTiltDeg = 60;
+    public const int MaxPanelsPerTree = 64;
+
     public IReadOnlyList<ValidationError> Validate(RoomGeometry g, IReadOnlyDictionary<string, MaterialProps> visibleMaterials)
     {
         var errors = new List<ValidationError>();
@@ -32,10 +36,17 @@ public sealed class RoomValidator(RoomValidationOptions options)
                 $"Schema version {g.SchemaVersion} is not supported (expected {RoomGeometry.MinSchemaVersion} to {RoomGeometry.CurrentSchemaVersion})"));
         else if (g.SchemaVersion < 2 && g.Holes.Count > 0)
             errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Columns (holes) need schema version 2"));
+        else if (g.SchemaVersion < 3 && g.HasPanels())
+            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Floor and ceiling panels need schema version 3"));
 
         CheckDuplicateIds(g, errors);
         CheckPolygon(g, errors);
+        bool panelsOk = CheckPanels(g, g.Floor, "floor", errors) & CheckPanels(g, g.Ceiling, "ceiling", errors);
         CheckHeightAndSize(g, errors);
+
+        // Headroom needs sound loops and panel trees.
+        if (panelsOk && !errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
+            CheckHeadroom(g, errors);
 
         if (g.Panels.Count > 0) // G9
             errors.Add(new(ErrorCodes.PanelsNotSupported, "Free-standing panels are not supported yet",
@@ -63,7 +74,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
     private static void CheckDuplicateIds(RoomGeometry g, List<ValidationError> errors)
     {
         var ids = g.Loops().SelectMany(l => l.Vertices.Select(v => v.Id).Concat(l.Walls.Select(w => w.Id)))
-            .Append(g.Floor.Id).Append(g.Ceiling.Id)
+            .Concat(g.Floor.Nodes().Select(n => n.Id)).Concat(g.Ceiling.Nodes().Select(n => n.Id))
             .Concat(g.Sources.Select(s => s.Id))
             .Concat(g.Receivers.Select(r => r.Id));
 
@@ -201,6 +212,91 @@ public sealed class RoomValidator(RoomValidationOptions options)
         }
     }
 
+    /// <summary>
+    /// The shape of one floor or ceiling panel tree: every split has a cut and two children, every panel a material,
+    /// cuts are on the grid and not degenerate, tilts are within range. Returns false when the tree can't be used.
+    /// </summary>
+    private static bool CheckPanels(RoomGeometry g, PanelNode root, string name, List<ValidationError> errors)
+    {
+        bool ok = true;
+        bool snapOk = g.SnapStep >= MinSnapStep - Eps && g.SnapStep <= MaxSnapStep + Eps;
+        int leaves = 0;
+        foreach (var node in root.Nodes())
+        {
+            if (node.IsSplit())
+            {
+                var c = node.Cut!;
+                if (node.Left is null || node.Right is null)
+                {
+                    errors.Add(new(ErrorCodes.InvalidPanel, $"Split {node.Id} of the {name} needs a left and a right part", node.Id));
+                    ok = false;
+                }
+                if (!double.IsFinite(c.Ax + c.Az + c.Bx + c.Bz) || c.Length() < Eps)
+                {
+                    errors.Add(new(ErrorCodes.InvalidCut, $"The cut of {node.Id} needs two different points", node.Id));
+                    ok = false;
+                }
+                else if (snapOk && !(OnGrid(c.Ax, g.SnapStep) && OnGrid(c.Az, g.SnapStep) && OnGrid(c.Bx, g.SnapStep) && OnGrid(c.Bz, g.SnapStep)))
+                    errors.Add(new(ErrorCodes.CutOffGrid, $"The cut of {node.Id} is not on the {g.SnapStep} m grid", node.Id));
+                continue;
+            }
+
+            leaves++;
+            if (string.IsNullOrEmpty(node.MaterialId))
+            {
+                errors.Add(new(ErrorCodes.InvalidPanel, $"Panel {node.Id} of the {name} has no material", node.Id));
+                ok = false;
+            }
+            if (node.Plane is { } plane)
+            {
+                if (!double.IsFinite(plane.Y) || Math.Abs(plane.Y) > MaxHeight || !double.IsFinite(plane.TiltDeg))
+                {
+                    errors.Add(new(ErrorCodes.HeightOutOfRange, $"Panel {node.Id} must be between {-MaxHeight} and {MaxHeight} m", node.Id));
+                    ok = false;
+                }
+                if (Math.Abs(plane.TiltDeg) > MaxTiltDeg + Eps)
+                {
+                    errors.Add(new(ErrorCodes.TiltOutOfRange, $"Panel {node.Id} may tilt at most {MaxTiltDeg}°", node.Id));
+                    ok = false;
+                }
+                if (plane.Hinge is { } h && (!double.IsFinite(h.Ax + h.Az + h.Bx + h.Bz) || h.Length() < Eps))
+                {
+                    errors.Add(new(ErrorCodes.InvalidCut, $"The hinge of {node.Id} needs two different points", node.Id));
+                    ok = false;
+                }
+            }
+        }
+        if (leaves > MaxPanelsPerTree)
+        {
+            errors.Add(new(ErrorCodes.InvalidPanel, $"The {name} has {leaves} panels (at most {MaxPanelsPerTree})"));
+            ok = false;
+        }
+        return ok;
+    }
+
+    /// <summary>
+    /// The ceiling stays at least <see cref="MinHeight"/> above the floor everywhere, and the room is at most
+    /// <see cref="MaxHeight"/> tall from its lowest floor to its highest ceiling.
+    /// </summary>
+    private static void CheckHeadroom(RoomGeometry g, List<ValidationError> errors)
+    {
+        if (!g.HasPanels()) return; // a flat room: G7 already covers it
+        var points = RoomShape.CriticalPoints(g).ToList();
+        if (points.Count == 0) return;
+
+        var low = points.MinBy(p => p.Ceiling - p.Floor);
+        if (low.Ceiling - low.Floor < MinHeight - Eps)
+        {
+            var ids = new[] { g.Floor.LeafAt(low.X, low.Z).Id, g.Ceiling.LeafAt(low.X, low.Z).Id };
+            errors.Add(new(ErrorCodes.Headroom,
+                $"The ceiling is only {low.Ceiling - low.Floor:0.##} m above the floor at ({low.X:0.##}, {low.Z:0.##}); it must be at least {MinHeight} m", ids));
+        }
+
+        double extent = points.Max(p => p.Ceiling) - points.Min(p => p.Floor);
+        if (extent > MaxHeight + Eps)
+            errors.Add(new(ErrorCodes.HeightOutOfRange, $"From the lowest floor to the highest ceiling the room is {extent:0.#} m; at most {MaxHeight} m"));
+    }
+
     private void CheckHeightAndSize(RoomGeometry g, List<ValidationError> errors)
     {
         if (!(g.Height >= MinHeight && g.Height <= MaxHeight)) // G7
@@ -219,17 +315,20 @@ public sealed class RoomValidator(RoomValidationOptions options)
         var points = g.Sources.Select(s => (s.Id, Kind: "Source", s.Position))
             .Concat(g.Receivers.Select(r => (r.Id, Kind: "Receiver", r.Position)));
 
+        RoomShape? shape = null;
         foreach (var (id, kind, p) in points)
         {
-            // Inside a column counts as outside the room.
-            bool inside = p.Y > 0 && p.Y < g.Height && g.IsInside(p.X, p.Z);
-            if (!inside)
+            // Inside a column, under the floor or above the ceiling counts as outside the room.
+            if (!g.ContainsPoint(p))
             {
                 errors.Add(new(ErrorCodes.OutsideRoom, $"{kind} {id} is outside the room", id));
                 continue;
             }
 
-            double clearance = Math.Min(Math.Min(p.Y, g.Height - p.Y), g.DistanceToWalls(p.X, p.Z));
+            // Flat rooms keep the exact v2 rule; with panels every surface (slopes, risers) counts.
+            double clearance = g.HasPanels()
+                ? (shape ??= RoomShape.Build(g)).Clearance(p)
+                : Math.Min(Math.Min(p.Y, g.Height - p.Y), g.DistanceToWalls(p.X, p.Z));
 
             if (clearance < MinClearance - Eps)
                 errors.Add(new(ErrorCodes.TooCloseToSurface, $"{kind} {id} is closer than {MinClearance} m to a surface", id));
@@ -255,7 +354,8 @@ public sealed class RoomValidator(RoomValidationOptions options)
     private static void CheckMaterials(
         RoomGeometry g, IReadOnlyDictionary<string, MaterialProps> materials, List<ValidationError> errors)
     {
-        var surfacesByMaterial = g.Loops().SelectMany(l => l.Walls).Append(g.Floor).Append(g.Ceiling)
+        var surfacesByMaterial = g.Loops().SelectMany(l => l.Walls)
+            .Concat(g.FloorAndCeilingPanels().Where(p => !string.IsNullOrEmpty(p.MaterialId)).Select(p => new SurfaceRef(p.Id, p.MaterialId!)))
             .GroupBy(s => s.MaterialId);
 
         foreach (var group in surfacesByMaterial)
@@ -284,8 +384,12 @@ public sealed class RoomValidator(RoomValidationOptions options)
 
     private static void CheckHeatmap(RoomGeometry g, List<ValidationError> errors)
     {
+        // The heatmap height is above the local floor; it must fit under the ceiling somewhere.
         var h = g.Heatmap;
-        if (!(h.HeightM > 0 && h.HeightM < g.Height))
+        double headroom = g.Height;
+        if (g.HasPanels() && !errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
+            headroom = RoomShape.CriticalPoints(g).Select(p => p.Ceiling - p.Floor).DefaultIfEmpty(g.Height).Max();
+        if (!(h.HeightM > 0 && h.HeightM < headroom))
             errors.Add(new(ErrorCodes.HeatmapOutOfRange, "Heatmap height must be between the floor and the ceiling"));
         if (h.SpacingM is { } spacing && !(spacing >= MinHeatmapSpacing && spacing <= MaxHeatmapSpacing))
             errors.Add(new(ErrorCodes.HeatmapOutOfRange, $"Heatmap spacing must be between {MinHeatmapSpacing} and {MaxHeatmapSpacing} m"));

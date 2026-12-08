@@ -16,6 +16,11 @@ public static class ErrorCodes
     public const string HeightOutOfRange = "geometry.height_out_of_range";
     public const string TooLarge = "geometry.too_large";
     public const string PanelsNotSupported = "geometry.panels_not_supported";
+    public const string InvalidPanel = "geometry.invalid_panel";
+    public const string InvalidCut = "geometry.invalid_cut";
+    public const string CutOffGrid = "geometry.cut_off_grid";
+    public const string TiltOutOfRange = "geometry.tilt_out_of_range";
+    public const string Headroom = "geometry.headroom";
 
     public const string OutsideRoom = "placement.outside_room";
     public const string TooCloseToSurface = "placement.too_close_to_surface";

@@ -75,6 +75,37 @@ public static class TestData
         return g;
     }
 
+    /// <summary>
+    /// The §3.2 room with schema version 3 panels: the floor's right half (x &gt; 3) raised 0.3 m in foam (or
+    /// <paramref name="panelMaterial"/>), and the ceiling tilted 10° upwards from a hinge along x = 0.
+    /// </summary>
+    public static JsonObject PanelGeometry(string? panelMaterial = null)
+    {
+        var g = Geometry();
+        g["schemaVersion"] = 3;
+        g["floor"] = new JsonObject
+        {
+            ["id"] = "fs",
+            ["cut"] = new JsonObject { ["ax"] = 3.0, ["az"] = 0.0, ["bx"] = 3.0, ["bz"] = 4.0 },
+            ["left"] = new JsonObject { ["id"] = "floor", ["materialId"] = Carpet },
+            ["right"] = new JsonObject
+            {
+                ["id"] = "stage", ["materialId"] = panelMaterial ?? Carpet,
+                ["plane"] = new JsonObject { ["y"] = 0.3, ["tiltDeg"] = 0.0 },
+            },
+        };
+        g["ceiling"] = new JsonObject
+        {
+            ["id"] = "ceiling", ["materialId"] = Tile,
+            ["plane"] = new JsonObject
+            {
+                ["y"] = 3.0, ["tiltDeg"] = 10.0,
+                ["hinge"] = new JsonObject { ["ax"] = 0.0, ["az"] = 4.0, ["bx"] = 0.0, ["bz"] = 0.0 },
+            },
+        };
+        return g;
+    }
+
     public static JsonObject Material(string name = "My foam", double alpha = 0.5, double scattering = 0.2) => new()
     {
         ["name"] = name,

@@ -22,14 +22,21 @@ internal static class ResultBuilder
             ReverbFormulas.Sabine(room, air), eyring, ReverbFormulas.SchroederFrequency(eyring, room.Volume));
     }
 
-    /// <summary>Heatmap cells inside the room (not inside a column): index in the full grid, and position.</summary>
+    /// <summary>
+    /// Heatmap cells inside the room (not inside a column): index in the full grid, and position. Each cell is
+    /// <paramref name="height"/> above the floor under it; cells where that is not below the ceiling are left out.
+    /// </summary>
     public static List<(int Cell, Vec3 Position)> CellsInside(RoomGeometry g, HeatmapGrid grid, double height)
     {
         var cells = new List<(int, Vec3)>();
         for (int k = 0; k < grid.Nz; k++)
             for (int i = 0; i < grid.Nx; i++)
-                if (g.IsInside(grid.X(i), grid.Z(k)))
-                    cells.Add((k * grid.Nx + i, new Vec3(grid.X(i), height, grid.Z(k))));
+            {
+                double x = grid.X(i), z = grid.Z(k);
+                if (!g.IsInside(x, z)) continue;
+                double y = g.FloorY(x, z) + height;
+                if (y < g.CeilingY(x, z)) cells.Add((k * grid.Nx + i, new Vec3(x, y, z)));
+            }
         return cells;
     }
 

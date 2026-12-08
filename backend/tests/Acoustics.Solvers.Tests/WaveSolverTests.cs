@@ -103,22 +103,38 @@ public sealed class WaveSolverTests
     [InlineData("L")]
     [InlineData("angled")]
     [InlineData("column")]
+    [InlineData("step")]  // floor raised 0.3 m for x > 2
+    [InlineData("slope")] // the step plus a ceiling rising 10° from x = 0: a staircase on the wave grid
     public void P7_wave_and_ray_methods_agree_at_500_Hz_and_1_kHz(string shape)
     {
         (double, double)[] points = shape switch
         {
-            "box" or "column" => [(0, 0), (4, 0), (4, 3), (0, 3)],
+            "box" or "column" or "step" or "slope" => [(0, 0), (4, 0), (4, 3), (0, 3)],
             "L" => [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)],
             _ => [(0, 0), (4, 0), (4, 2), (2, 4), (0, 4)], // one wall at 45°: a staircase on the wave grid
         };
         var rng = new Random(1);
         var receivers = new List<Vec3>();
-        RoomGeometry WithShape(RoomGeometry g) => shape == "column" ? g.WithColumn(TestRooms.Square(2.4, 1.4, 0.6), "m") : g;
+        RoomGeometry WithShape(RoomGeometry g) => shape switch
+        {
+            "column" => g.WithColumn(TestRooms.Square(2.4, 1.4, 0.6), "m"),
+            "step" or "slope" => g with
+            {
+                SchemaVersion = 3,
+                Floor = new PanelNode("fs", Cut: new CutLine(2, 0, 2, 3), Left: new PanelNode("fL", "m"), Right: new PanelNode("fR", "m", new Plane(0.3))),
+                Ceiling = shape == "slope" ? new PanelNode("c", "m", new Plane(2.3, new CutLine(0, 3, 0, 0), 10)) : g.Ceiling,
+            },
+            _ => g,
+        };
         var plan = WithShape(TestRooms.FromPoints(points, "m"));
+        var planShape = RoomShape.Build(plan with { Height = 2.5 });
         while (receivers.Count < 20)
         {
             var p = new Vec3(0.4 + 3.2 * rng.NextDouble(), 0.4 + 1.7 * rng.NextDouble(), 0.4 + 3.2 * rng.NextDouble());
-            if (plan.IsInside(p.X, p.Z) && plan.DistanceToWalls(p.X, p.Z) > 0.4 && (p - new Vec3(1.1, 1.3, 0.9)).Length() > 0.8) receivers.Add(p);
+            bool clear = plan.HasPanels()
+                ? (plan with { Height = 2.5 }).ContainsPoint(p) && planShape.Clearance(p) > 0.4
+                : plan.IsInside(p.X, p.Z) && plan.DistanceToWalls(p.X, p.Z) > 0.4;
+            if (clear && (p - new Vec3(1.1, 1.3, 0.9)).Length() > 0.8) receivers.Add(p);
         }
         var g = WithShape(Room(points, 2.5, 0.1, new Vec3(1.1, 1.3, 0.9), [.. receivers]));
         var input = Input(g, alpha: 0.1, scattering: 0.1, fGrid: 1500, ir: 1.0);
@@ -126,7 +142,7 @@ public sealed class WaveSolverTests
         var wave = Solve(input).Metadata;
 
         Assert.Equal([true, true, true, true, false, false], wave.ValidBands); // 975 Hz counts as "1 kHz valid"
-        Assert.Equal(shape == "angled", wave.ApproximateGeometry);
+        Assert.Equal(shape is "angled" or "slope", wave.ApproximateGeometry);
         Assert.False(rays.ApproximateGeometry);
         foreach (int b in new[] { 2, 3 })
         {

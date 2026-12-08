@@ -18,7 +18,6 @@ public sealed class ImageSources
 
     private readonly record struct Image(Vec3 Position, int Parent, int Surface, int Order, int Group);
 
-    private readonly RoomGeometry _g;
     private readonly RoomModel _room;
     private readonly SoundSource _source;
     private readonly Vec3 _axis;
@@ -28,11 +27,11 @@ public sealed class ImageSources
 
     public ImageSources(RoomGeometry g, RoomModel room, SoundSource source, int maxOrder, CancellationToken ct = default)
     {
-        (_g, _room, _source) = (g, room, source);
+        (_room, _source) = (room, source);
         _axis = Directivity.Axis(source.YawDeg, source.PitchDeg);
         _power = SourcePower.BandPowersWatts(source.Level);
         _air = Air.EnergyAttenuationPerBand(g.Environment.TemperatureC, g.Environment.HumidityPct);
-        _convex = g.Holes.Count == 0 && IsConvex(g.Vertices); // a room with a column is never convex
+        _convex = IsConvex(room); // a room with a column, a step or an inward slope is not
 
         // Images at the same position describe the same straight path. Only one of them may count per receiver:
         // a path that hits an edge exactly would otherwise be found twice (wall A then B, and B then A).
@@ -109,45 +108,37 @@ public sealed class ImageSources
     /// <summary>Signed distance from surface j's plane, positive on the room side.</summary>
     private double Height(int j, Vec3 p) => (p - _room.Surfaces[j].Polygon[0]).Dot(_room.Surfaces[j].Normal);
 
-    /// <summary>Is a point of surface j's plane inside the actual rectangle/polygon (edges included)?</summary>
+    /// <summary>Is a point of surface j's plane inside the actual polygon, outside its holes (edges included)?</summary>
     private bool OnSurface(int j, Vec3 p)
     {
         var s = _room.Surfaces[j];
-        if (s.Kind == SurfaceKind.Wall)
-        {
-            if (p.Y < -Eps || p.Y > _room.Height + Eps) return false;
-            var a = s.Polygon[0];
-            var edge = s.Polygon[1] - a;
-            double length = edge.Length(), along = (p - a).Dot(edge) / length;
-            return along >= -Eps && along <= length + Eps;
-        }
-        // Floor or ceiling: the plan minus the columns, edges included.
-        return _g.IsInside(p.X, p.Z) || _g.DistanceToWalls(p.X, p.Z) < Eps;
+        return Polygon3.Contains(s.Polygon, s.Holes, s.Normal, p, Eps);
     }
 
     /// <summary>
-    /// In a non-convex room (or one with columns) a wall can stand between two points. Touching a wall at either end
-    /// doesn't count.
+    /// In a non-convex room (columns, steps, an inward slope) a surface can stand between two points. Touching a
+    /// surface at either end doesn't count.
     /// </summary>
     private bool Blocked(Vec3 from, Vec3 to)
     {
         if (_convex) return false;
         for (int j = 0; j < _room.Surfaces.Count; j++)
         {
-            if (_room.Surfaces[j].Kind != SurfaceKind.Wall) continue; // floor and ceiling can't block: the room is a vertical prism
             double a = Height(j, from), b = Height(j, to);
             if ((a > Eps && b < -Eps || a < -Eps && b > Eps) && OnSurface(j, from + (to - from) * (a / (a - b)))) return true;
         }
         return false;
     }
 
-    private static bool IsConvex(IReadOnlyList<Vertex> v)
+    /// <summary>Convex when every corner of every surface is on the room side of (or on) every surface's plane.</summary>
+    private static bool IsConvex(RoomModel room)
     {
-        for (int i = 0; i < v.Count; i++)
-        {
-            Vertex a = v[i], b = v[(i + 1) % v.Count], c = v[(i + 2) % v.Count];
-            if ((b.X - a.X) * (c.Z - b.Z) - (b.Z - a.Z) * (c.X - b.X) < -1e-9) return false;
-        }
+        foreach (var s in room.Surfaces)
+            if (s.Holes.Count > 0) return false;
+        foreach (var plane in room.Surfaces)
+            foreach (var s in room.Surfaces)
+                foreach (var p in s.Polygon)
+                    if ((p - plane.Polygon[0]).Dot(plane.Normal) < -1e-9) return false;
         return true;
     }
 }

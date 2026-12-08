@@ -16,12 +16,12 @@ internal readonly record struct Detector(Vector3 Centre, float Radius, float Inv
     /// The sphere shrinks near surfaces so that it stays inside the room. Below 0.1 m too few rays would hit it, so
     /// then it may stick out, and the volume outside the room is measured on a fine point grid and left out.
     /// </summary>
-    public static Detector Create(RoomGeometry g, Vec3 centre, double maxRadius)
+    public static Detector Create(RoomShape shape, Vec3 centre, double maxRadius)
     {
-        double nearest = Math.Min(Math.Min(centre.Y, g.Height - centre.Y), g.DistanceToWalls(centre.X, centre.Z));
+        double nearest = shape.Clearance(centre);
         double r = Math.Clamp(nearest, Math.Min(MinRadius, maxRadius), maxRadius);
-        double fraction = nearest >= r ? 1 : FractionInside(g, centre, r);
-        return new Detector(WallBvh.V(centre), (float)r, (float)(1 / (4.0 / 3 * Math.PI * r * r * r * fraction)));
+        double fraction = nearest >= r ? 1 : FractionInside(shape.Geometry, centre, r);
+        return new Detector(SurfaceBvh.V(centre), (float)r, (float)(1 / (4.0 / 3 * Math.PI * r * r * r * fraction)));
     }
 
     private static double FractionInside(RoomGeometry g, Vec3 c, double r)
@@ -35,7 +35,8 @@ internal readonly record struct Detector(Vector3 Centre, float Radius, float Inv
                     double x = (2 * (i + 0.5) / n - 1) * r, y = (2 * (j + 0.5) / n - 1) * r, z = (2 * (k + 0.5) / n - 1) * r;
                     if (x * x + y * y + z * z > r * r) continue;
                     total++;
-                    if (c.Y + y >= 0 && c.Y + y <= g.Height && g.IsInside(c.X + x, c.Z + z)) inside++;
+                    double px = c.X + x, py = c.Y + y, pz = c.Z + z;
+                    if (g.IsInside(px, pz) && py >= g.FloorY(px, pz) && py <= g.CeilingY(px, pz)) inside++;
                 }
         return Math.Max(inside, 1) / (double)total;
     }
@@ -55,8 +56,9 @@ internal readonly record struct Detector(Vector3 Centre, float Radius, float Inv
 }
 
 /// <summary>
-/// The heatmap cells as detectors. A cell's sphere never leaves its own grid square (radius ≤ spacing/2), so it is
-/// enough to walk the squares the ray crosses while it is at the height of the spheres.
+/// The heatmap cells as detectors, each at the heatmap height above the floor under it. A cell's sphere never leaves
+/// its own grid square (radius ≤ spacing/2), so it is enough to walk the squares the ray crosses while it is within
+/// the heights of the spheres.
 /// </summary>
 internal sealed class CellDetectors
 {
@@ -70,8 +72,9 @@ internal sealed class CellDetectors
     /// <summary>Positions of the cells inside the room, with their index in the full grid.</summary>
     public List<(int Cell, Vec3 Position)> Cells { get; }
 
-    public CellDetectors(RoomGeometry g, HeatmapGrid grid, double height)
+    public CellDetectors(RoomShape shape, HeatmapGrid grid, double height)
     {
+        var g = shape.Geometry;
         _grid = grid;
         _index = new int[checked((int)grid.Cells)];
         Array.Fill(_index, -1);
@@ -79,8 +82,9 @@ internal sealed class CellDetectors
         for (int i = 0; i < Cells.Count; i++) _index[Cells[i].Cell] = i;
 
         double radius = Math.Min(grid.SpacingM / 2, MaxRadius);
-        _detectors = Cells.Select(c => Detector.Create(g, c.Position, radius)).ToArray();
-        (_yMin, _yMax) = ((float)(height - radius), (float)(height + radius));
+        _detectors = Cells.Select(c => Detector.Create(shape, c.Position, radius)).ToArray();
+        (_yMin, _yMax) = Cells.Count == 0 ? (0f, 0f)
+            : ((float)(Cells.Min(c => c.Position.Y) - radius), (float)(Cells.Max(c => c.Position.Y) + radius));
         _spacing = (float)grid.SpacingM;
         (_x0, _z0) = ((float)(grid.OriginX - grid.SpacingM / 2), (float)(grid.OriginZ - grid.SpacingM / 2));
     }
