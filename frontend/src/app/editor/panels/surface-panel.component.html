@@ -10,6 +10,60 @@
       </p>
     }
   </section>
+  @if (panel(); as p) {
+    <section class="panel-section">
+      <p class="text-sm text-slate-300">
+        @if (p.count > 1) {
+          Panel {{ p.index }} of {{ p.count }} ·
+        }
+        <span class="tabular-nums">{{ p.area.toFixed(2) }} m²</span>
+      </p>
+      <app-number-field
+        class="mt-2 block"
+        [label]="p.tilt !== 0 ? 'Height at hinge' : 'Height'"
+        unit="m"
+        [value]="p.height"
+        [step]="store.room().snapStep"
+        (commit)="store.setSelectedPanelHeight($event)"
+      />
+      <app-number-field
+        class="mt-2 block"
+        label="Tilt"
+        unit="°"
+        [value]="p.tilt"
+        [step]="1"
+        [decimals]="1"
+        [min]="-maxTilt"
+        [max]="maxTilt"
+        (commit)="setTilt($event)"
+      />
+      <label class="mt-2 block text-xs text-slate-400">
+        Hinge edge
+        <select
+          class="input mt-1 w-full"
+          (change)="setHinge(+$any($event.target).value)"
+        >
+          @for (e of p.edges; track e.index) {
+            <option [value]="e.index" [selected]="e.index === (p.tilt !== 0 ? p.hinge : hingeChoice())">{{ e.label }}</option>
+          }
+        </select>
+      </label>
+    </section>
+    <section class="panel-section">
+      <div class="grid grid-cols-2 gap-2">
+        <button class="btn" (click)="store.sliceSelectedPanel()">Slice <kbd class="text-xs text-slate-400">S</kbd></button>
+        <button class="btn" [disabled]="!p.mergeable" (click)="store.mergeSelectedPanel()"
+                title="Join this panel with the one on the other side of its seam">
+          Merge
+        </button>
+      </div>
+      <p class="mt-2 text-xs text-slate-400">
+        Drag the panel up or down to change its height; <kbd>Shift</kbd>+drag to tilt it around its hinge (the far
+        edge for a flat panel). <kbd>Alt</kbd>+click it to slice it at that point. Select a panel to see its seams,
+        and drag a seam to move it. Where neighbouring panels don't meet, a vertical step fills the gap.
+      </p>
+    </section>
+  }
   <section class="panel-section">
     <app-material-picker [materialId]="s.materialId" (selected)="setMaterial($event)" />
   </section>

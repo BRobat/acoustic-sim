@@ -17,7 +17,7 @@ import {
   SpriteMaterial,
   Vector2,
 } from 'three';
-import { Receiver, RoomDoc, Source } from '../../editor/room-model';
+import { Receiver, RoomDoc, Source, floorY } from '../../editor/room-model';
 import { PickKind } from './picking';
 
 const SOURCE_COLOUR = new Color(0xf59e0b);
@@ -101,8 +101,8 @@ export class ObjectsLayer {
 
   update(doc: RoomDoc): void {
     const seen = new Set<string>();
-    for (const s of doc.sources) this.upsert(s, 'source', seen);
-    for (const r of doc.receivers) this.upsert(r, 'receiver', seen);
+    for (const s of doc.sources) this.upsert(doc, s, 'source', seen);
+    for (const r of doc.receivers) this.upsert(doc, r, 'receiver', seen);
     for (const [id, e] of this.entries) {
       if (!seen.has(id)) {
         this.dispose(e.group);
@@ -113,7 +113,7 @@ export class ObjectsLayer {
     if (this.style) this.applyStyle(this.style);
   }
 
-  private upsert(o: Source | Receiver, kind: 'source' | 'receiver', seen: Set<string>): void {
+  private upsert(doc: RoomDoc, o: Source | Receiver, kind: 'source' | 'receiver', seen: Set<string>): void {
     seen.add(o.id);
     const pattern = kind === 'source' ? (o as Source).pattern : '';
     const key = `${kind}|${pattern}|${o.name}`;
@@ -131,7 +131,8 @@ export class ObjectsLayer {
     e.group.position.set(o.position.x, o.position.y, o.position.z);
     if (e.aim && kind === 'source') setAim(e.aim, (o as Source).yawDeg, (o as Source).pitchDeg);
     const pos = e.stem.geometry.getAttribute('position');
-    pos.setY(0, -o.position.y);
+    // The stem drops to the floor under the object.
+    pos.setY(0, floorY(doc, o.position.x, o.position.z) - o.position.y);
     pos.needsUpdate = true;
     e.stem.geometry.computeBoundingSphere();
   }

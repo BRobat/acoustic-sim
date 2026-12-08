@@ -1,22 +1,39 @@
 import {
   BoxGeometry,
+  BufferGeometry,
   Color,
   CylinderGeometry,
   DoubleSide,
   EdgesGeometry,
+  ExtrudeGeometry,
+  Float32BufferAttribute,
   Group,
   LineBasicMaterial,
   LineSegments,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   Object3D,
   Path,
+  Quaternion,
   Shape,
   ShapeGeometry,
   Vector2,
   Vector3,
 } from 'three';
-import { RoomDoc, allVertices, allWalls, bounds, boundsCentre, leaves } from '../../editor/room-model';
+import {
+  RoomDoc,
+  ShapeSurface,
+  Vec3,
+  allVertices,
+  allWalls,
+  bounds,
+  boundsCentre,
+  floorY,
+  panelTreeOf,
+  roomShape,
+  seamSegments,
+} from '../../editor/room-model';
 import { EPS } from '../../editor/room-model/grid';
 import { PickKind } from './picking';
 
@@ -28,6 +45,10 @@ const CUTAWAY_THRESHOLD = 0.2;
 const CORNER_RADIUS = 0.09;
 const CORNER_HEIGHT = 0.05;
 const CORNER_COLOUR = new Color(0xe2e8f0);
+const SEAM_WIDTH = 0.12;
+const SEAM_THICKNESS = 0.03;
+const SEAM_COLOUR = new Color(0xfbbf24);
+const CEILING_OPACITY = 0.35;
 
 export const ACCENT = new Color(0x38bdf8);
 const ISSUE = new Color(0xef4444);
@@ -44,7 +65,7 @@ export interface SurfaceStyle {
 }
 
 interface WallEntry {
-  mesh: Mesh<BoxGeometry, MeshStandardMaterial>;
+  mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   outline: LineSegments;
   normal: Vector3;
   height: number;
@@ -52,14 +73,59 @@ interface WallEntry {
   cutaway: boolean;
 }
 
-/** Renders walls, floor and ceiling from a RoomDoc (spec §4.2). */
+/** A floor or ceiling panel, or a riser (whose `id` is the panel it belongs to). */
+interface PanelEntry {
+  mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
+  id: string;
+  tree: 'floor' | 'ceiling';
+  outline: LineSegments | null;
+}
+
+interface SeamEntry {
+  mesh: Mesh<BoxGeometry, MeshStandardMaterial>;
+  id: string;
+  tree: 'floor' | 'ceiling';
+}
+
+/** Height of a point (x, z) on a non-vertical surface's plane. */
+function planeY(s: ShapeSurface, x: number, z: number): number {
+  const p = s.polygon[0];
+  return p.y - (s.normal.x * (x - p.x) + s.normal.z * (z - p.z)) / s.normal.y;
+}
+
+/** A sloped or flat panel: triangulated in plan, then lifted onto its plane. */
+function panelGeometry(s: ShapeSurface): BufferGeometry {
+  const ring = (r: readonly Vec3[]) => r.map((p) => new Vector2(p.x, -p.z));
+  const shape = new Shape(ring(s.polygon));
+  shape.holes = s.holes.map((h) => new Path(ring(h)));
+  const geom = new ShapeGeometry(shape);
+  geom.rotateX(-Math.PI / 2);
+  const pos = geom.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) pos.setY(i, planeY(s, pos.getX(i), pos.getZ(i)));
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/** A convex vertical polygon (a riser) as a triangle fan. */
+function fanGeometry(points: readonly Vec3[]): BufferGeometry {
+  const v: number[] = [];
+  for (let i = 1; i + 1 < points.length; i++) {
+    for (const p of [points[0], points[i], points[i + 1]]) v.push(p.x, p.y, p.z);
+  }
+  const geom = new BufferGeometry();
+  geom.setAttribute('position', new Float32BufferAttribute(v, 3));
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/** Renders walls, floor and ceiling panels, risers and seams from a RoomDoc (spec §4.2). */
 export class RoomLayer {
   readonly group = new Group();
   private walls = new Map<string, WallEntry>();
-  private floor: Mesh<ShapeGeometry, MeshStandardMaterial> | null = null;
-  private ceiling: Mesh<ShapeGeometry, MeshStandardMaterial> | null = null;
+  private panels: PanelEntry[] = [];
+  private seams: SeamEntry[] = [];
   private corners = new Map<string, Mesh<CylinderGeometry, MeshStandardMaterial>>();
-  private surfaceOutlines = new Map<string, LineSegments>();
+  private doc: RoomDoc | null = null;
   private centre = new Vector3();
   private style: SurfaceStyle | null = null;
   private lastCamera = new Vector3(0, 10, 10);
@@ -68,49 +134,51 @@ export class RoomLayer {
     this.group.name = 'room';
   }
 
-  /** Rebuilds all meshes; cheap with this few walls. */
+  /** Rebuilds all meshes; cheap with this few surfaces. */
   build(doc: RoomDoc, colour: (materialId: string) => string): void {
     this.clear();
-    const h = doc.height;
-    const b = bounds(doc.vertices);
-    const c = boundsCentre(b);
-    this.centre.set(c.x, h / 2, c.z);
+    this.doc = doc;
+    const shape = roomShape(doc);
+    const c = boundsCentre(bounds(doc.vertices));
+    this.centre.set(c.x, (shape.minY + shape.maxY) / 2, c.z);
+    const byId = new Map(shape.surfaces.map((s) => [s.id, s]));
 
     for (const { wall, segment: seg, length: len, normal: n, ref } of allWalls(doc)) {
-      if (len < EPS) continue; // zero-length connector mid-drag
-      const geom = new BoxGeometry(len, h, WALL_THICKNESS);
-      const mat = new MeshStandardMaterial({ color: colour(wall.materialId), roughness: 0.85 });
-      const mesh = new Mesh(geom, mat);
-      mesh.position.set(
-        (seg.a.x + seg.b.x) / 2 + (n.x * WALL_THICKNESS) / 2,
-        h / 2,
-        (seg.a.z + seg.b.z) / 2 + (n.z * WALL_THICKNESS) / 2,
-      );
-      // The box's length runs along local +X; rotating by θ about Y maps it to (cos θ, 0, −sin θ).
-      mesh.rotation.y = Math.atan2(-(seg.b.z - seg.a.z), seg.b.x - seg.a.x);
-      mesh.userData = { id: wall.id, kind: 'wall' satisfies PickKind, normal: n };
-      const outline = new LineSegments(new EdgesGeometry(geom), new LineBasicMaterial({ color: ACCENT }));
-      outline.visible = false;
-      outline.raycast = () => undefined;
-      mesh.add(outline);
-      this.group.add(mesh);
-      this.walls.set(wall.id, { mesh, outline, normal: new Vector3(n.x, 0, n.z), height: h, cutaway: ref.loop === 0 });
+      const surface = byId.get(wall.id);
+      if (len < EPS || !surface) continue; // zero-length connector mid-drag
+      this.addWall(surface, seg.a, seg.b, n, ref.loop === 0, colour(wall.materialId));
     }
 
-    const shape = new Shape(doc.vertices.map((v) => new Vector2(v.x, -v.z)));
-    shape.holes = doc.holes.map((l) => new Path(l.vertices.map((v) => new Vector2(v.x, -v.z))));
-    const floorGeom = new ShapeGeometry(shape);
-    floorGeom.rotateX(-Math.PI / 2);
-    this.floor = this.surface(floorGeom, leaves(doc.floor)[0].id, 'floor', colour(leaves(doc.floor)[0].materialId), 0);
-    const ceilGeom = new ShapeGeometry(shape);
-    ceilGeom.rotateX(-Math.PI / 2);
-    this.ceiling = this.surface(ceilGeom, leaves(doc.ceiling)[0].id, 'ceiling', colour(leaves(doc.ceiling)[0].materialId), h);
+    for (const s of shape.surfaces) {
+      if (s.kind === 'wall') continue;
+      const riser = s.riserOf !== undefined;
+      const geom = riser ? fanGeometry(s.polygon) : panelGeometry(s);
+      const mesh = new Mesh(geom, new MeshStandardMaterial({ color: colour(s.materialId), roughness: 0.9, side: DoubleSide }));
+      const id = s.riserOf ?? s.id;
+      mesh.userData = { id, kind: s.kind satisfies PickKind };
+      let outline: LineSegments | null = null;
+      if (!riser) {
+        outline = new LineSegments(new EdgesGeometry(geom), new LineBasicMaterial({ color: ACCENT }));
+        outline.visible = false;
+        outline.raycast = () => undefined;
+        mesh.add(outline);
+      }
+      this.group.add(mesh);
+      this.panels.push({ mesh, id, tree: s.kind, outline });
+    }
 
-    // Corner handles at floor level (spec §3.7); one shared geometry per build.
+    for (const [tree, root] of [
+      ['floor', doc.floor],
+      ['ceiling', doc.ceiling],
+    ] as const) {
+      for (const seg of seamSegments(doc, root, tree === 'ceiling')) this.addSeam(seg.splitId, tree, seg.a, seg.b);
+    }
+
+    // Corner handles on the floor (spec §3.7); one shared geometry per build.
     const cornerGeom = new CylinderGeometry(CORNER_RADIUS, CORNER_RADIUS, CORNER_HEIGHT, 20);
     for (const v of allVertices(doc)) {
       const mesh = new Mesh(cornerGeom, new MeshStandardMaterial({ color: CORNER_COLOUR, roughness: 0.5 }));
-      mesh.position.set(v.x, CORNER_HEIGHT / 2 + 0.005, v.z);
+      mesh.position.set(v.x, floorY(doc, v.x, v.z) + CORNER_HEIGHT / 2 + 0.005, v.z);
       mesh.userData = { id: v.id, kind: 'corner' satisfies PickKind };
       mesh.renderOrder = 2;
       this.group.add(mesh);
@@ -121,30 +189,49 @@ export class RoomLayer {
     this.updateCutaway(this.lastCamera);
   }
 
-  private surface(
-    geom: ShapeGeometry,
-    id: string,
-    kind: PickKind,
-    colour: string,
-    y: number,
-  ): Mesh<ShapeGeometry, MeshStandardMaterial> {
-    const mesh = new Mesh(
-      geom,
-      new MeshStandardMaterial({
-        color: colour,
-        roughness: 0.9,
-        side: DoubleSide,
-      }),
-    );
-    mesh.position.y = y;
-    mesh.userData = { id, kind };
+  /**
+   * A wall as its polygon (bottom along the floor, top along the ceiling) extruded outward. Local
+   * axes: x along the wall, y up from its lowest point, z across it; scaling y cuts it down.
+   */
+  private addWall(surface: ShapeSurface, a: { x: number; z: number }, b: { x: number; z: number }, n: { x: number; z: number }, cutaway: boolean, colour: string): void {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const along = new Vector3((b.x - a.x) / len, 0, (b.z - a.z) / len);
+    const up = new Vector3(0, 1, 0);
+    const across = new Vector3().crossVectors(along, up);
+    const y0 = Math.min(...surface.polygon.map((p) => p.y));
+    const height = Math.max(...surface.polygon.map((p) => p.y)) - y0;
+    const outline2d = surface.polygon.map((p) => new Vector2((p.x - a.x) * along.x + (p.z - a.z) * along.z, p.y - y0));
+    const geom = new ExtrudeGeometry(new Shape(outline2d), { depth: WALL_THICKNESS, bevelEnabled: false });
+    // Extrusion runs along local +z; make it end up outside the room.
+    if (across.x * n.x + across.z * n.z < 0) geom.translate(0, 0, -WALL_THICKNESS);
+    const mesh = new Mesh<BufferGeometry, MeshStandardMaterial>(geom, new MeshStandardMaterial({ color: colour, roughness: 0.85 }));
+    mesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(along, up, across));
+    mesh.position.set(a.x, y0, a.z);
+    mesh.userData = { id: surface.id, kind: 'wall' satisfies PickKind, normal: n };
     const outline = new LineSegments(new EdgesGeometry(geom), new LineBasicMaterial({ color: ACCENT }));
     outline.visible = false;
     outline.raycast = () => undefined;
     mesh.add(outline);
-    this.surfaceOutlines.set(id, outline);
     this.group.add(mesh);
-    return mesh;
+    this.walls.set(surface.id, { mesh, outline, normal: new Vector3(n.x, 0, n.z), height: Math.max(height, EPS), cutaway });
+  }
+
+  /** A seam as a thin strip on the panels' surface, slightly into the room so it wins picks. */
+  private addSeam(id: string, tree: 'floor' | 'ceiling', a: Vec3, b: Vec3): void {
+    const d = new Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
+    const len = d.length();
+    if (len < EPS) return;
+    const mesh = new Mesh(
+      new BoxGeometry(len, SEAM_THICKNESS, SEAM_WIDTH),
+      new MeshStandardMaterial({ color: SEAM_COLOUR, roughness: 0.6 }),
+    );
+    mesh.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), d.clone().normalize()));
+    const lift = tree === 'floor' ? SEAM_THICKNESS : -SEAM_THICKNESS;
+    mesh.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + lift, (a.z + b.z) / 2);
+    mesh.userData = { id, kind: 'seam' satisfies PickKind };
+    mesh.renderOrder = 1;
+    this.group.add(mesh);
+    this.seams.push({ mesh, id, tree });
   }
 
   applyStyle(style: SurfaceStyle): void {
@@ -159,20 +246,28 @@ export class RoomLayer {
       tint(w.mesh.material, id);
       w.outline.visible = id === style.selectedId;
     }
-    if (this.floor) {
-      tint(this.floor.material, this.floor.userData['id']);
-      this.floor.material.transparent = style.faded;
-      this.floor.material.opacity = style.faded ? 0.5 : 1;
+
+    // The tree the selection is in (a panel or a seam): its seams show, and a ceiling shows itself.
+    const tree = this.doc && style.selectedId ? panelTreeOf(this.doc, style.selectedId) : null;
+    const ceilingVisible = style.showCeiling || tree === 'ceiling';
+    for (const p of this.panels) {
+      tint(p.mesh.material, p.id);
+      if (p.outline) p.outline.visible = p.id === style.selectedId;
+      const mat = p.mesh.material;
+      if (p.tree === 'ceiling') {
+        p.mesh.visible = ceilingVisible;
+        mat.transparent = true;
+        mat.opacity = CEILING_OPACITY;
+        mat.depthWrite = false;
+      } else {
+        mat.transparent = style.faded;
+        mat.opacity = style.faded ? 0.5 : 1;
+      }
     }
-    if (this.ceiling) {
-      const id = this.ceiling.userData['id'];
-      tint(this.ceiling.material, id);
-      this.ceiling.visible = style.showCeiling || id === style.selectedId;
-      this.ceiling.material.transparent = true;
-      this.ceiling.material.opacity = 0.35;
-      this.ceiling.material.depthWrite = false;
+    for (const s of this.seams) {
+      s.mesh.visible = !style.faded && s.tree === tree;
+      s.mesh.material.color.copy(s.id === style.selectedId || s.id === style.hoverId ? ACCENT : SEAM_COLOUR);
     }
-    for (const [id, o] of this.surfaceOutlines) o.visible = id === style.selectedId;
     for (const [id, c] of this.corners) {
       c.visible = style.showCorners;
       c.material.color.copy(id === style.selectedId || id === style.hoverId ? ACCENT : CORNER_COLOUR);
@@ -188,9 +283,7 @@ export class RoomLayer {
     const faded = this.style?.faded ?? false;
     for (const [id, w] of this.walls) {
       const cut = w.cutaway && w.normal.dot(dir) > CUTAWAY_THRESHOLD && id !== this.style?.selectedId;
-      const scale = cut ? CUTAWAY_HEIGHT / w.height : 1;
-      w.mesh.scale.y = scale;
-      w.mesh.position.y = (w.height * scale) / 2;
+      w.mesh.scale.y = cut ? Math.min(1, CUTAWAY_HEIGHT / w.height) : 1;
       const opacity = cut ? CUTAWAY_OPACITY : faded ? 0.5 : 1;
       w.mesh.material.transparent = opacity < 1;
       w.mesh.material.opacity = opacity;
@@ -199,11 +292,16 @@ export class RoomLayer {
   }
 
   pickables(): Object3D[] {
-    const list: Object3D[] = [...[...this.corners.values()].filter((c) => c.visible)];
+    const list: Object3D[] = [...this.corners.values()].filter((c) => c.visible);
+    list.push(...this.seams.filter((s) => s.mesh.visible).map((s) => s.mesh));
     list.push(...[...this.walls.values()].map((w) => w.mesh));
-    if (this.floor) list.push(this.floor);
-    if (this.ceiling?.visible) list.push(this.ceiling);
+    list.push(...this.panels.filter((p) => p.mesh.visible).map((p) => p.mesh));
     return list;
+  }
+
+  /** The floor meshes, for placing objects where the pointer meets the floor. */
+  floorMeshes(): Object3D[] {
+    return this.panels.filter((p) => p.tree === 'floor').map((p) => p.mesh);
   }
 
   private clear(): void {
@@ -223,8 +321,7 @@ export class RoomLayer {
     }
     this.walls.clear();
     this.corners.clear();
-    this.surfaceOutlines.clear();
-    this.floor = null;
-    this.ceiling = null;
+    this.panels = [];
+    this.seams = [];
   }
 }

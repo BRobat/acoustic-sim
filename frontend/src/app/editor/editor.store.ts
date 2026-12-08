@@ -21,6 +21,8 @@ import {
   dropLinks,
   hasVertex,
   hasWall,
+  floorY,
+  panelTreeOf,
   isSplit,
   leaves,
   nodes,
@@ -365,6 +367,20 @@ export class EditorStore {
     this.selection.set({ kind: sel.kind, id: result.panelId });
   }
 
+  /** Merges the two panels on either side of the selected seam; the merged panel is selected. */
+  mergeSelectedSeam(): void {
+    const sel = this.selection();
+    if (sel?.kind !== 'seam' || this.readOnly() || this.gestureStart) return;
+    const tree = panelTreeOf(this.room(), sel.id);
+    const result = mergePanels(this.room(), sel.id);
+    if (isRejection(result)) {
+      this.toast.show(result.reason, 'error');
+      return;
+    }
+    this.commit(this.room(), result.doc);
+    this.selection.set(tree ? { kind: tree, id: result.panelId } : null);
+  }
+
   deleteSelectedObject(): void {
     const sel = this.selection();
     if (sel?.kind !== 'source' && sel?.kind !== 'receiver') return;
@@ -377,8 +393,8 @@ export class EditorStore {
     const doc = this.room();
     const result =
       kind === 'source'
-        ? addSource(doc, { x, y: DEFAULT_SOURCE_HEIGHT, z })
-        : addReceiver(doc, { x, y: DEFAULT_RECEIVER_HEIGHT, z });
+        ? addSource(doc, { x, y: floorY(doc, x, z) + DEFAULT_SOURCE_HEIGHT, z })
+        : addReceiver(doc, { x, y: floorY(doc, x, z) + DEFAULT_RECEIVER_HEIGHT, z });
     this.commit(doc, result.doc);
     this.placement.set(null);
     this.selection.set({ kind, id: result.id });

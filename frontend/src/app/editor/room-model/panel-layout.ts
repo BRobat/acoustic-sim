@@ -408,6 +408,49 @@ function intervals(doc: RoomDoc, c: CutLine, allCuts: readonly CutLine[]): [numb
   return out;
 }
 
+/** A visible piece of a cut: where it divides its two sides inside the room, at the top of a floor step or the bottom of a ceiling step. */
+export interface SeamSegment {
+  readonly splitId: string;
+  readonly a: Vec3;
+  readonly b: Vec3;
+}
+
+/** The seams of a panel tree, for drawing and dragging them. */
+export function seamSegments(doc: RoomDoc, root: PanelNode, ceiling: boolean): SeamSegment[] {
+  const defaultY = ceiling ? doc.height : 0;
+  const treeCuts = cuts(root);
+  const out: SeamSegment[] = [];
+  for (const split of nodes(root)) {
+    if (!isSplit(split)) continue;
+    const c = split.cut;
+    const len = cutLength(c);
+    if (len < TINY) continue;
+    const dx = c.bx - c.ax;
+    const dz = c.bz - c.az;
+    const nx = -dz / len;
+    const nz = dx / len;
+    const leftLeaves = new Set(leaves(split.left));
+    const rightLeaves = new Set(leaves(split.right));
+    for (const [t0, t1] of intervals(doc, c, treeCuts)) {
+      const mx = c.ax + dx * ((t0 + t1) / 2);
+      const mz = c.az + dz * ((t0 + t1) / 2);
+      if (!onPlan(doc, mx + nx * PROBE, mz + nz * PROBE) || !onPlan(doc, mx - nx * PROBE, mz - nz * PROBE)) continue;
+      const l = leafAt(root, mx + nx * PROBE, mz + nz * PROBE);
+      const r = leafAt(root, mx - nx * PROBE, mz - nz * PROBE);
+      if (!leftLeaves.has(l) || !rightLeaves.has(r)) continue;
+      const at = (t: number): Vec3 => {
+        const x = c.ax + dx * t;
+        const z = c.az + dz * t;
+        const yl = panelY(l, defaultY, x, z);
+        const yr = panelY(r, defaultY, x, z);
+        return { x, y: ceiling ? Math.min(yl, yr) : Math.max(yl, yr), z };
+      };
+      out.push({ splitId: split.id, a: at(t0), b: at(t1) });
+    }
+  }
+  return out;
+}
+
 /** Vertical faces along cuts where the two sides' planes differ (see the backend for the rules). */
 export function risers(doc: RoomDoc, root: PanelNode, ceiling: boolean): ShapeSurface[] {
   const defaultY = ceiling ? doc.height : 0;

@@ -26,6 +26,52 @@ export function gridQuad(
   return geo;
 }
 
+/** The floor under a cell: given the cell centre, the floor height at any point of that cell. */
+export type FloorAt = (cx: number, cz: number) => (x: number, z: number) => number;
+
+/**
+ * Like `gridQuad`, but each cell is its own quad at `height` above the floor under it, so the grid
+ * follows steps and slopes. Corners use the floor panel under the cell centre: exact on slopes, and
+ * steps stay sharp between cells.
+ */
+export function terrainGrid(
+  g: { originX: number; originZ: number; spacingM: number; nx: number; nz: number },
+  height: number,
+  floorAt: FloorAt,
+): BufferGeometry {
+  const { nx, nz, spacingM: d } = g;
+  const pos = new Float32Array(nx * nz * 12);
+  const uv = new Float32Array(nx * nz * 8);
+  const index: number[] = [];
+  let k = 0;
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++, k++) {
+      const cx = g.originX + i * d;
+      const cz = g.originZ + j * d;
+      const y = floorAt(cx, cz);
+      const corners = [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ];
+      corners.forEach(([u, v], c) => {
+        const x = cx + (u - 0.5) * d;
+        const z = cz + (v - 0.5) * d;
+        pos.set([x, y(x, z) + height, z], (k * 4 + c) * 3);
+        uv.set([(i + u) / nx, (j + v) / nz], (k * 4 + c) * 2);
+      });
+      const b = k * 4;
+      index.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  return geo;
+}
+
 /**
  * Two half-float channels: (value · valid, valid). Dividing after filtering gives smooth
  * interpolation that ignores missing cells. Half floats filter linearly without extensions.

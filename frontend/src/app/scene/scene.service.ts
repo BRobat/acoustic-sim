@@ -42,6 +42,7 @@ export class SceneService {
     select: (sel) => this.editor.select(sel),
     placeObject: (kind, x, z) => this.editor.placeObject(kind, x, z),
     splitSelectedWallAt: (p) => this.editor.splitSelectedWallAt(p),
+    splitSelectedPanelAt: (p) => this.editor.splitSelectedPanelAt(p),
     setSliceLinks: (links) => this.editor.sliceLinks.set(links),
   };
 

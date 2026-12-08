@@ -1,6 +1,6 @@
 import { AdditiveBlending, DataTexture, DoubleSide, Group, Mesh, NormalBlending, ShaderMaterial } from 'three';
 import type { HeatLayer } from '../../../results/result-types';
-import { GRID_VERTEX, cellTexture, cssColour, gridQuad, setSmooth, writeCells } from './textures';
+import { FloorAt, GRID_VERTEX, cellTexture, cssColour, gridQuad, setSmooth, terrainGrid, writeCells } from './textures';
 
 /** Tinted layer (spec §8.2): colour = tint · t, alpha = 0.15 + 0.6 · t. */
 const FRAGMENT = /* glsl */ `
@@ -29,14 +29,17 @@ const FRAGMENT = /* glsl */ `
 export class HeatmapLayer {
   readonly group = new Group();
   private textures: DataTexture[] = [];
+  private floorAt: FloorAt | null = null;
 
   update(
     layers: readonly HeatLayer[],
     range: { min: number; max: number } | null,
     colour: (m: HeatLayer['method']) => string,
     smooth: boolean,
+    floorAt: FloorAt | null = null,
   ): void {
     this.clear();
+    this.floorAt = floorAt;
     if (!range) return;
     layers.forEach((l, i) => {
       const tex = cellTexture(l.grid.nx, l.grid.nz);
@@ -63,7 +66,8 @@ export class HeatmapLayer {
       side: DoubleSide,
       blending: backing ? NormalBlending : AdditiveBlending,
     });
-    const mesh = new Mesh(gridQuad(l.grid, y), material);
+    const geom = this.floorAt ? terrainGrid(l.grid, y, this.floorAt) : gridQuad(l.grid, y);
+    const mesh = new Mesh(geom, material);
     mesh.renderOrder = order;
     this.group.add(mesh);
   }
