@@ -1,4 +1,18 @@
-import { BANDS_HZ, RoomDoc, Vec3, allWalls, bounds, floorArea, hasAngledWall, pointInRoom, roomFromJson } from '../../../editor/room-model';
+import {
+  BANDS_HZ,
+  RoomDoc,
+  ShapeSurface,
+  Vec3,
+  bounds,
+  ceilingY,
+  floorY,
+  hasAngledWall,
+  panelsStaircased,
+  pointInRoom,
+  polygonContains3,
+  roomFromJson,
+  roomShape,
+} from '../../../editor/room-model';
 import {
   AnimationDto,
   BandMetric,
@@ -46,14 +60,10 @@ export function generateMockResult(
   };
 
   // Room acoustics
-  const area = floorArea(doc);
-  const volume = area * doc.height;
+  const shape = roomShape(doc);
+  const volume = shape.volume;
   const alpha = new Map(version.materialsSnapshot.map((m) => [m.id, m.absorption]));
-  const surfaces = [
-    { s: area, m: doc.floor.materialId },
-    { s: area, m: doc.ceiling.materialId },
-    ...allWalls(doc).map((w) => ({ s: w.length * doc.height, m: w.wall.materialId })),
-  ];
+  const surfaces = shape.surfaces.map((x) => ({ s: x.area, m: x.materialId }));
   const surfaceArea = surfaces.reduce((a, x) => a + x.s, 0);
   const meanAbsorption = BANDS_HZ.map(
     (_, b) => surfaces.reduce((a, x) => a + x.s * (alpha.get(x.m)?.[b] ?? 0.1), 0) / surfaceArea,
@@ -141,9 +151,11 @@ export function generateMockResult(
   const sti = new Float32Array(nx * nz).fill(NaN);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
-      const p = { x: bb.minX + (i + 0.5) * spacing, y: doc.heatmap.heightM, z: bb.minZ + (j + 0.5) * spacing };
+      const x = bb.minX + (i + 0.5) * spacing;
+      const z = bb.minZ + (j + 0.5) * spacing;
+      const p = { x, y: floorY(doc, x, z) + doc.heatmap.heightM, z };
       const o = j * nx + i;
-      if (!pointInRoom(p, doc)) continue;
+      if (!pointInRoom(p, doc) || p.y >= ceilingY(doc, x, z)) continue;
       mask[o] = 1;
       sti[o] = stiOf(p);
       for (let b = 0; b < 6; b++) {
@@ -167,7 +179,7 @@ export function generateMockResult(
   };
   if (allValid) grid.stiBlob = put('grid.sti', sti, [nz, nx]);
 
-  const animation = wave ? waveSlice(doc, put) : rayPaths(doc, put);
+  const animation = wave ? waveSlice(doc, put) : rayPaths(doc, shape.surfaces, put);
   return {
     blobs,
     metadata: {
@@ -176,7 +188,7 @@ export function generateMockResult(
       bandsHz: [...BANDS_HZ],
       validBands,
       validUpToHz,
-      approximateGeometry: wave && hasAngledWall(doc),
+      approximateGeometry: wave && (hasAngledWall(doc) || panelsStaircased(doc)),
       echogramBinMs: 1,
       irLengthS: settings.irLengthS,
       room: {
@@ -202,7 +214,23 @@ function nearestDistance(doc: RoomDoc, p: Vec3): number {
   return d.length ? Math.min(...d) : 0;
 }
 
-function rayPaths(doc: RoomDoc, put: Put): AnimationDto {
+/** Nearest surface hit along a ray: distance and the surface's normal. */
+function nextHit(surfaces: readonly ShapeSurface[], p: Vec3, d: Vec3): { t: number; n: Vec3 } | null {
+  let best: { t: number; n: Vec3 } | null = null;
+  for (const s of surfaces) {
+    const n = s.normal;
+    const den = d.x * n.x + d.y * n.y + d.z * n.z;
+    if (den >= -1e-12) continue; // only surfaces facing the ray
+    const q = s.polygon[0];
+    const t = ((q.x - p.x) * n.x + (q.y - p.y) * n.y + (q.z - p.z) * n.z) / den;
+    if (t <= 1e-6 || (best && t >= best.t)) continue;
+    const hit = { x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t };
+    if (polygonContains3(s, hit)) best = { t, n };
+  }
+  return best;
+}
+
+function rayPaths(doc: RoomDoc, surfaces: readonly ShapeSurface[], put: Put): AnimationDto {
   const src = doc.sources[0]?.position;
   const paths = src ? RAY_PATHS : 0;
   const data = new Float32Array(paths * RAY_POINTS * 4).fill(NaN);
@@ -216,25 +244,19 @@ function rayPaths(doc: RoomDoc, put: Put): AnimationDto {
     for (let n = 0; n < RAY_POINTS; n++) {
       data.set([pos.x, pos.y, pos.z, t], (p * RAY_POINTS + n) * 4);
       if (t >= ANIM_S) break;
-      let dist = Infinity;
-      let axis: 'x' | 'y' | 'z' = 'y';
-      if (d.y !== 0) dist = ((d.y > 0 ? doc.height : 0) - pos.y) / d.y;
-      for (const { segment: { a, b } } of allWalls(doc)) {
-        const ax = Math.abs(a.x - b.x) < 1e-6 ? 'x' : 'z';
-        const other = ax === 'x' ? 'z' : 'x';
-        const u = (a[ax] - pos[ax]) / d[ax];
-        const at = pos[other] + u * d[other];
-        if (u > 1e-6 && u < dist && at >= Math.min(a[other], b[other]) && at <= Math.max(a[other], b[other])) {
-          dist = u;
-          axis = ax;
-        }
-      }
+      const hit = nextHit(surfaces, pos, d);
+      const dist = hit ? hit.t : Infinity;
       const step = Math.min(Math.max(dist, 0), (ANIM_S - t) * C);
       pos.x += d.x * step;
       pos.y += d.y * step;
       pos.z += d.z * step;
       t = step < dist ? ANIM_S : t + step / C;
-      d[axis] = -d[axis];
+      if (hit) {
+        const k = 2 * (d.x * hit.n.x + d.y * hit.n.y + d.z * hit.n.z);
+        d.x -= k * hit.n.x;
+        d.y -= k * hit.n.y;
+        d.z -= k * hit.n.z;
+      }
     }
   }
   return { kind: 'RayPaths', blob: put('anim.rays', data, [paths, RAY_POINTS, 4]), paths, maxPoints: RAY_POINTS };

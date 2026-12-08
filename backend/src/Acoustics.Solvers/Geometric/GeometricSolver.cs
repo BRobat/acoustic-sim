@@ -33,14 +33,14 @@ public sealed class GeometricSolver : ISolver
 
         // ── Rays ──
         int nBins = (int)Math.Ceiling(s.IrLengthS / EchogramBinS - 1e-9);
-        var receivers = g.Receivers.Select(r => Detector.Create(g, r.Position, ReceiverRadius)).ToArray();
+        var receivers = g.Receivers.Select(r => Detector.Create(room.Shape, r.Position, ReceiverRadius)).ToArray();
         var receiverBuffer = new EchogramBuffer(receivers.Length, nBins, EchogramBinS);
 
         var grid = HeatmapGrid.Create(g.Vertices, s.HeatmapSpacingM);
-        var cells = new CellDetectors(g, grid, s.HeatmapHeightM);
+        var cells = new CellDetectors(room.Shape, grid, s.HeatmapHeightM);
         var cellBuffer = ResultBuilder.CellBuffer(cells.Cells.Count, nBins);
 
-        var bvh = new WallBvh(room);
+        var bvh = new SurfaceBvh(room);
         var tracers = g.Sources
             .Select((source, i) => new RayTracer(g, room, bvh, source, s.RayCount, s.IsmOrder, seed: (ulong)i + 1)).ToList();
         int chunks = (s.RayCount + RaysPerChunk - 1) / RaysPerChunk, done = 0;

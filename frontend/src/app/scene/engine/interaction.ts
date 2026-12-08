@@ -3,10 +3,22 @@ import {
   RoomDoc,
   Vec3,
   WallDragStart,
+  CutLine,
   allVertices,
   beginWallDrag,
+  ceilingY,
+  cutDistance,
   endWallDrag,
+  floorY,
+  hingeEdgeIndex,
   isRejection,
+  isSplit,
+  leafHeightAt,
+  moveSeam,
+  nodes,
+  panelEdges,
+  setPanelHeight,
+  setPanelTilt,
   moveCorner,
   moveObject,
   moveWall,
@@ -54,6 +66,32 @@ interface CornerDrag {
   moved: boolean;
 }
 
+/** Dragging the selected floor/ceiling panel up and down, or (Shift) tilting it around an edge. */
+interface PanelDrag {
+  kind: 'panel';
+  pointerId: number;
+  id: string;
+  original: RoomDoc;
+  plane: Plane;
+  startHit: Vector3;
+  /** The panel's height under the pointer when the drag started. */
+  startHeight: number;
+  tilt: { edgeIndex: number; hingeY: number; distance: number } | null;
+  moved: boolean;
+}
+
+/** Dragging the selected seam across itself. */
+interface SeamDrag {
+  kind: 'seam';
+  pointerId: number;
+  id: string;
+  original: RoomDoc;
+  plane: Plane;
+  startHit: Vector3;
+  normal: Vector3;
+  moved: boolean;
+}
+
 interface PendingClick {
   kind: 'click';
   x: number;
@@ -61,7 +99,9 @@ interface PendingClick {
   hit: PickHit | null;
 }
 
-type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PendingClick;
+type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PanelDrag | SeamDrag | PendingClick;
+
+const MAX_DRAG_TILT_DEG = 60;
 
 /**
  * Pointer handling for the viewport (spec §4.3–4.4): select, wall drag along the normal,
@@ -96,7 +136,8 @@ export class SceneInteraction {
   }
 
   get dragging(): boolean {
-    return this.state.kind === 'wall' || this.state.kind === 'object' || this.state.kind === 'corner';
+    const k = this.state.kind;
+    return k === 'wall' || k === 'object' || k === 'corner' || k === 'panel' || k === 'seam';
   }
 
   /** Esc during a drag: put everything back. */
@@ -137,7 +178,7 @@ export class SceneInteraction {
     const editable = !this.editor.readOnly();
     const placement = this.editor.placement();
     if (placement && editable) {
-      const p = this.rayPlane(e, new Plane(UP, 0));
+      const p = this.floorPoint(e);
       if (p) {
         const step = this.editor.room().snapStep;
         this.editor.placeObject(placement, snap(p.x, step), snap(p.z, step));
@@ -152,12 +193,18 @@ export class SceneInteraction {
       this.state = { kind: 'click', x: e.clientX, y: e.clientY, hit };
       return;
     }
-    if (hit && sel && hit.id === sel.id && hit.kind === 'wall' && e.altKey) {
-      // Alt+click on the selected wall: split it here (spec §3.7).
+    const panel = hit?.kind === 'floor' || hit?.kind === 'ceiling';
+    if (hit && sel && hit.id === sel.id && (hit.kind === 'wall' || panel) && e.altKey) {
+      // Alt+click on the selected wall or panel: split it here (spec §3.7).
       const p = hit.intersection.point;
-      this.editor.splitSelectedWallAt({ x: p.x, z: p.z });
+      if (panel) this.editor.splitSelectedPanelAt({ x: p.x, z: p.z });
+      else this.editor.splitSelectedWallAt({ x: p.x, z: p.z });
       e.stopImmediatePropagation();
       return;
+    } else if (hit && sel && hit.id === sel.id && panel) {
+      this.startPanelDrag(e, hit, e.shiftKey);
+    } else if (hit && sel && hit.id === sel.id && hit.kind === 'seam') {
+      this.startSeamDrag(e, hit);
     } else if (hit?.kind === 'corner') {
       // Corners drag straight away; a click without movement selects the corner.
       this.startCornerDrag(e, hit.id);
@@ -191,10 +238,108 @@ export class SceneInteraction {
     };
   }
 
+  /** Where the pointer meets the floor panels (or the plane y = 0 when it misses them). */
+  private floorPoint(e: PointerEvent): Vector3 | null {
+    this.picker.setFromEvent(e, this.canvas, this.scene.camera);
+    const hit = this.picker.raycaster.intersectObjects(this.scene.roomLayer.floorMeshes(), false)[0];
+    return hit ? hit.point.clone() : this.rayPlane(e, new Plane(UP, 0));
+  }
+
+  /** A vertical plane through `p` facing the camera, for dragging things up and down. */
+  private verticalPlane(p: Vector3): Plane {
+    const n = this.scene.camera.getWorldDirection(new Vector3()).setY(0);
+    if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
+    return new Plane().setFromNormalAndCoplanarPoint(n.normalize(), p);
+  }
+
+  private startPanelDrag(e: PointerEvent, hit: PickHit, tilt: boolean): void {
+    const doc = this.editor.room();
+    const point = hit.intersection.point.clone();
+    const startHeight = leafHeightAt(doc, hit.id, { x: point.x, z: point.z });
+    if (startHeight === null) return;
+    let tiltInfo: PanelDrag['tilt'] = null;
+    if (tilt) {
+      const edges = panelEdges(doc, hit.id);
+      let edgeIndex = hingeEdgeIndex(doc, hit.id);
+      if (edgeIndex < 0) {
+        // A flat panel hinges on the edge farthest from where it was grabbed.
+        const far = (c: CutLine) => Math.abs(cutDistance(c, point.x, point.z));
+        edgeIndex = edges.reduce((best, ed, i) => (far(ed.line) > far(edges[best].line) ? i : best), 0);
+      }
+      const edge = edges[edgeIndex];
+      if (!edge) return;
+      const mid = { x: (edge.line.ax + edge.line.bx) / 2, z: (edge.line.az + edge.line.bz) / 2 };
+      const distance = Math.abs(cutDistance(edge.line, point.x, point.z));
+      if (distance < doc.snapStep) return; // grabbed right on the hinge: nothing to lift
+      tiltInfo = { edgeIndex, hingeY: leafHeightAt(doc, hit.id, mid) ?? startHeight, distance };
+    }
+    this.editor.beginGesture();
+    this.state = {
+      kind: 'panel',
+      pointerId: e.pointerId,
+      id: hit.id,
+      original: doc,
+      plane: this.verticalPlane(point),
+      startHit: point,
+      startHeight,
+      tilt: tiltInfo,
+      moved: false,
+    };
+  }
+
+  private movePanelDrag(e: PointerEvent, s: PanelDrag): void {
+    const p = this.rayPlane(e, s.plane);
+    if (!p) return;
+    const dy = p.y - s.startHit.y;
+    let next: RoomDoc | ReturnType<typeof setPanelHeight>;
+    if (s.tilt) {
+      const rise = s.startHeight + dy - s.tilt.hingeY;
+      const deg = Math.round((Math.atan2(rise, s.tilt.distance) * 180) / Math.PI);
+      next = setPanelTilt(s.original, s.id, s.tilt.edgeIndex, Math.max(-MAX_DRAG_TILT_DEG, Math.min(MAX_DRAG_TILT_DEG, deg)));
+    } else {
+      // The panel's own height (its hinge height when tilted) moves by the same amount.
+      const leaf = nodes(s.original.floor).concat(nodes(s.original.ceiling)).find((n) => n.id === s.id);
+      const base = leaf && !isSplit(leaf) && leaf.plane ? leaf.plane.y : s.startHeight;
+      next = setPanelHeight(s.original, s.id, base + dy);
+    }
+    if (isRejection(next)) return;
+    s.moved = next !== s.original;
+    this.editor.preview(next);
+  }
+
+  private startSeamDrag(e: PointerEvent, hit: PickHit): void {
+    const doc = this.editor.room();
+    const split = [...nodes(doc.floor), ...nodes(doc.ceiling)].find((n) => n.id === hit.id);
+    if (!split || !isSplit(split)) return;
+    const c = split.cut;
+    const len = Math.hypot(c.bx - c.ax, c.bz - c.az);
+    const point = hit.intersection.point.clone();
+    this.editor.beginGesture();
+    this.state = {
+      kind: 'seam',
+      pointerId: e.pointerId,
+      id: hit.id,
+      original: doc,
+      plane: new Plane(UP, -point.y),
+      startHit: point,
+      normal: new Vector3(-(c.bz - c.az) / len, 0, (c.bx - c.ax) / len),
+      moved: false,
+    };
+  }
+
+  private moveSeamDrag(e: PointerEvent, s: SeamDrag): void {
+    const p = this.rayPlane(e, s.plane);
+    if (!p) return;
+    const next = moveSeam(s.original, s.id, p.sub(s.startHit).dot(s.normal));
+    if (isRejection(next)) return;
+    s.moved = next !== s.original;
+    this.editor.preview(next);
+  }
+
   private startCornerDrag(e: PointerEvent, id: string): void {
     const doc = this.editor.room();
     const v = allVertices(doc).find((x) => x.id === id);
-    const hit = v && this.rayPlane(e, new Plane(UP, 0));
+    const hit = v && this.rayPlane(e, new Plane(UP, -floorY(doc, v.x, v.z)));
     if (!v || !hit) return;
     this.editor.beginGesture();
     this.state = {
@@ -208,7 +353,8 @@ export class SceneInteraction {
   }
 
   private moveCornerDrag(e: PointerEvent, s: CornerDrag): void {
-    const p = this.rayPlane(e, new Plane(UP, 0));
+    const v = allVertices(s.original).find((x) => x.id === s.id);
+    const p = this.rayPlane(e, new Plane(UP, v ? -floorY(s.original, v.x, v.z) : 0));
     if (!p) return;
     const target = p.add(s.offset);
     // Invalid positions are skipped: the corner stays at the last valid one (spec §3.7).
@@ -226,9 +372,7 @@ export class SceneInteraction {
     const p = new Vector3(pos.x, pos.y, pos.z);
     let plane: Plane;
     if (alt) {
-      const n = this.scene.camera.getWorldDirection(new Vector3()).setY(0);
-      if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
-      plane = new Plane().setFromNormalAndCoplanarPoint(n.normalize(), p);
+      plane = this.verticalPlane(p);
     } else {
       plane = new Plane(UP, -pos.y);
     }
@@ -258,6 +402,8 @@ export class SceneInteraction {
     if (s.kind === 'wall') return this.moveWallDrag(e, s);
     if (s.kind === 'object') return this.moveObjectDrag(e, s);
     if (s.kind === 'corner') return this.moveCornerDrag(e, s);
+    if (s.kind === 'panel') return this.movePanelDrag(e, s);
+    if (s.kind === 'seam') return this.moveSeamDrag(e, s);
     if (e.buttons === 0) this.updateHover(e);
   };
 
@@ -289,7 +435,11 @@ export class SceneInteraction {
     const cur = this.objectPosition(doc, s.id) ?? s.startPos;
     const target = p.add(s.offset);
     const pos: Vec3 = s.alt
-      ? { x: cur.x, y: Math.max(0, snap(target.y, step)), z: cur.z }
+      ? {
+          x: cur.x,
+          y: Math.min(ceilingY(doc, cur.x, cur.z), Math.max(floorY(doc, cur.x, cur.z), snap(target.y, step))),
+          z: cur.z,
+        }
       : { x: snap(target.x, step), y: cur.y, z: snap(target.z, step) };
     if (pos.x === cur.x && pos.y === cur.y && pos.z === cur.z) return;
     const next = moveObject(s.original, s.id, pos);
@@ -311,6 +461,10 @@ export class SceneInteraction {
       }
       this.endDrag(e.pointerId);
     } else if (s.kind === 'object') {
+      if (s.moved) this.editor.endGesture();
+      else this.editor.cancelGesture();
+      this.endDrag(e.pointerId);
+    } else if (s.kind === 'panel' || s.kind === 'seam') {
       if (s.moved) this.editor.endGesture();
       else this.editor.cancelGesture();
       this.endDrag(e.pointerId);
@@ -353,7 +507,8 @@ export class SceneInteraction {
       const hit = this.pickReceiver(e);
       this.scene.setHover(hit?.id ?? null);
       this.canvas.style.cursor = hit ? 'pointer' : '';
-      const p = this.rayPlane(e, new Plane(UP, -this.scene.probeHeight));
+      this.picker.setFromEvent(e, this.canvas, this.scene.camera);
+      const p = this.scene.probePoint(this.picker.raycaster);
       this.scene.setProbe(p && { x: p.x, z: p.z, px: e.offsetX, py: e.offsetY });
       return;
     }
@@ -376,6 +531,10 @@ export class SceneInteraction {
       cursor = selected ? (Math.abs(n.x) > Math.abs(n.z) ? 'ew-resize' : 'ns-resize') : 'pointer';
     } else if (hit?.kind === 'corner') {
       cursor = 'move';
+    } else if (hit?.kind === 'floor' || hit?.kind === 'ceiling') {
+      cursor = selected ? 'ns-resize' : 'pointer';
+    } else if (hit?.kind === 'seam') {
+      cursor = selected ? 'move' : 'pointer';
     } else if (hit?.kind === 'source' || hit?.kind === 'receiver') {
       cursor = selected ? 'move' : 'pointer';
     } else if (hit) {

@@ -15,8 +15,11 @@ public sealed class SolverThroughput
     public double RayReflectionsPerSecond { get; set; } = 2e7;
 }
 
-/// <summary>The FDTD grid for a room (spec §7.4 "Choosing Δ").</summary>
-public sealed record FdtdGrid(double Dx, int Nx, int Ny, int Nz, double Dt)
+/// <summary>
+/// The FDTD grid for a room (spec §7.4 "Choosing Δ"). Cell y = 0 starts at <see cref="OriginY"/>, the lowest floor
+/// point (0 for a flat floor); <see cref="Ny"/> reaches the highest ceiling point.
+/// </summary>
+public sealed record FdtdGrid(double Dx, int Nx, int Ny, int Nz, double Dt, double OriginY = 0)
 {
     public const double PointsPerWavelength = 10;
     public const double Courant = 0.99;
@@ -34,7 +37,8 @@ public sealed record FdtdGrid(double Dx, int Nx, int Ny, int Nz, double Dt)
         double depth = g.Vertices.Max(v => v.Z) - g.Vertices.Min(v => v.Z);
         int Cells(double length) => Math.Max(1, (int)Math.Round(length / dx));
         double dt = Courant * dx / (c * Math.Sqrt(3));
-        return new FdtdGrid(dx, Cells(width), Cells(g.Height), Cells(depth), dt);
+        var (minY, maxY) = RoomShape.Extent(g);
+        return new FdtdGrid(dx, Cells(width), Cells(maxY - minY), Cells(depth), dt, minY);
     }
 }
 
@@ -58,7 +62,7 @@ public static class CostEstimator
         int sources = Math.Max(1, g.Sources.Count); // one FDTD run per source
         double seconds = (double)grid.Cells * steps * sources / throughput.CellUpdatesPerSecond;
         return new WaveCost(grid.Dx, grid.Cells, grid.Cells * BytesPerCell / 1e6, steps, seconds, grid.ValidUpToHz(s.FdtdGridMaxHz),
-            g.HasAngledWalls());
+            RoomShape.IsStaircased(g));
     }
 
     public static GeometricCost Geometric(RoomGeometry g, RoomModel room, SimulationSettings s, SolverThroughput throughput)

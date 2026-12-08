@@ -4,17 +4,20 @@ import {
   GridHelper,
   HemisphereLight,
   PerspectiveCamera,
+  Plane,
+  Raycaster,
   Scene,
   Vector3,
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { bounds } from '../../editor/room-model';
+import { bounds, leafAt, leaves, panelY } from '../../editor/room-model';
 import { SceneInteraction } from './interaction';
 import { ObjectsLayer } from './objects.layer';
 import { HeatmapLayer } from './results/heatmap.layer';
 import { RaysLayer } from './results/rays.layer';
+import type { FloorAt } from './results/textures';
 import { WaveSliceLayer } from './results/waveslice.layer';
 import { RoomLayer } from './room.layer';
 import type { AnimationView, EditorPort, EditorView, HeatmapView, ProbePoint, SceneEvents } from './scene-types';
@@ -160,13 +163,13 @@ export class SceneManager {
   }
 
   setHeatmap(v: HeatmapView): void {
-    this.heatmap.update(v.layers, v.range, v.colour, v.smooth);
+    this.heatmap.update(v.layers, v.range, v.colour, v.smooth, this.floorAt());
     this.probeHeight = v.probeHeight;
     this.requestRender();
   }
 
   setAnimation(v: AnimationView): void {
-    this.wave.update(v.wave, v.timeMs, v.waveColour);
+    this.wave.update(v.wave, v.timeMs, v.waveColour, this.floorAt());
     this.rays.update(v.rays, v.timeMs, v.rayColour, v.showPaths);
     this.requestRender();
   }
@@ -211,6 +214,23 @@ export class SceneManager {
 
   requestRender(): void {
     if (!this.frame && this.renderer) this.frame = requestAnimationFrame(this.renderFrame);
+  }
+
+  /** The floor under result grids, or null for a flat floor at 0 (the plain quad is cheaper). */
+  private floorAt(): FloorAt | null {
+    const doc = this.view?.room;
+    if (!doc || !leaves(doc.floor).some((l) => l.plane)) return null;
+    return (cx, cz) => {
+      const leaf = leafAt(doc.floor, cx, cz);
+      return (x, z) => panelY(leaf, 0, x, z);
+    };
+  }
+
+  /** Where a ray meets the heatmap (it follows the floor), or the plane at the probe height. */
+  probePoint(ray: Raycaster): Vector3 | null {
+    const hit = ray.intersectObject(this.heatmap.group, true)[0];
+    if (hit) return hit.point.clone();
+    return ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -this.probeHeight), new Vector3());
   }
 
   // --- Used by SceneInteraction ---

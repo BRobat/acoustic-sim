@@ -22,6 +22,7 @@ export interface EditorPort {
   select(sel: Selection | null): void;
   placeObject(kind: PlacementKind, x: number, z: number): void;
   splitSelectedWallAt(p: P2): void;
+  splitSelectedPanelAt(p: P2): void;
   setSliceLinks(links: SliceLinks): void;
 }
 

@@ -123,7 +123,7 @@ public sealed class WaveSolver : ISolver
         var animation = slice.Build(blobs);
 
         var metadata = new ResultMetadata(
-            Guid.Empty, Method, g.HasAngledWalls(), Bands.CentersHz, valid, validUpTo, EchogramBinS * 1000, s.IrLengthS, s,
+            Guid.Empty, Method, RoomShape.IsStaircased(g), Bands.CentersHz, valid, validUpTo, EchogramBinS * 1000, s.IrLengthS, s,
             ResultBuilder.Room(room, air), results, gridResult, animation, blobs.Select(b => b.Info).ToList());
         progress.Report(new SolverProgress(1, "writing results"));
         return new SimulationOutput(metadata, blobs);
@@ -142,7 +142,7 @@ internal sealed class Stencil
     {
         double dx = sim.Grid.Dx;
         double fx = (position.X - sim.OriginX) / dx - (axis == 0 ? 1 : 0.5);
-        double fy = position.Y / dx - (axis == 1 ? 1 : 0.5);
+        double fy = (position.Y - sim.OriginY) / dx - (axis == 1 ? 1 : 0.5);
         double fz = (position.Z - sim.OriginZ) / dx - (axis == 2 ? 1 : 0.5);
         int x0 = (int)Math.Floor(fx), y0 = (int)Math.Floor(fy), z0 = (int)Math.Floor(fz);
         double total = 0;
@@ -152,8 +152,8 @@ internal sealed class Stencil
             int x = x0 + (i & 1), y = y0 + (i >> 1 & 1), z = z0 + (i >> 2);
             double w = Math.Abs(1 - (i & 1) - (fx - x0)) * Math.Abs(1 - (i >> 1 & 1) - (fy - y0)) * Math.Abs(1 - (i >> 2) - (fz - z0));
             // Points outside the room (and closed faces in its walls) are left out; the others share their weight.
-            bool usable = y >= 0 && y < sim.Grid.Ny && sim.IsInside(x, z)
-                && (axis != 0 || sim.IsInside(x + 1, z)) && (axis != 1 || y + 1 < sim.Grid.Ny) && (axis != 2 || sim.IsInside(x, z + 1));
+            bool usable = sim.IsAir(x, y, z)
+                && (axis != 0 || sim.IsAir(x + 1, y, z)) && (axis != 1 || sim.IsAir(x, y + 1, z)) && (axis != 2 || sim.IsAir(x, y, z + 1));
             if (!usable || w <= 0) continue;
             found.Add((sim.Index(x, y, z), w));
             total += w;
@@ -162,25 +162,28 @@ internal sealed class Stencil
     }
 
     /// <summary>
-    /// The cell containing <paramref name="p"/>. Next to an angled wall that cell's centre can be outside the room (it never
-    /// gets any sound), so the nearest inside cell around it is used instead.
+    /// The cell containing <paramref name="p"/>. Next to an angled wall or a slope that cell's centre can be outside the
+    /// room (it never gets any sound), so the nearest air cell around it is used instead.
     /// </summary>
     public static int Nearest(FdtdSimulation sim, Vec3 p)
     {
         double dx = sim.Grid.Dx;
-        double fx = (p.X - sim.OriginX) / dx, fz = (p.Z - sim.OriginZ) / dx;
-        int y = Math.Clamp((int)(p.Y / dx), 0, sim.Grid.Ny - 1);
-        var (bestX, bestZ) = ((int)fx, (int)fz);
-        if (sim.IsInside(bestX, bestZ)) return sim.Index(bestX, y, bestZ);
+        double fx = (p.X - sim.OriginX) / dx, fy = (p.Y - sim.OriginY) / dx, fz = (p.Z - sim.OriginZ) / dx;
+        int cx = (int)Math.Floor(fx), cy = (int)Math.Floor(fy), cz = (int)Math.Floor(fz);
+        if (sim.IsAir(cx, cy, cz)) return sim.Index(cx, cy, cz);
 
+        var (bestX, bestY, bestZ) = (cx, Math.Clamp(cy, 0, sim.Grid.Ny - 1), cz);
         double best = double.PositiveInfinity;
-        for (int x = (int)fx - 1; x <= (int)fx + 1; x++)
-            for (int z = (int)fz - 1; z <= (int)fz + 1; z++)
+        for (int x = cx - 1; x <= cx + 1; x++)
+            for (int z = cz - 1; z <= cz + 1; z++)
             {
-                double d = (x + 0.5 - fx) * (x + 0.5 - fx) + (z + 0.5 - fz) * (z + 0.5 - fz);
-                if (sim.IsInside(x, z) && d < best) (best, bestX, bestZ) = (d, x, z);
+                var (lo, hi) = sim.Range(x, z);
+                if (hi <= lo) continue;
+                int y = Math.Clamp(cy, lo, hi - 1);
+                double d = (x + 0.5 - fx) * (x + 0.5 - fx) + (y + 0.5 - fy) * (y + 0.5 - fy) + (z + 0.5 - fz) * (z + 0.5 - fz);
+                if (d < best) (best, bestX, bestY, bestZ) = (d, x, y, z);
             }
-        return sim.Index(bestX, y, bestZ);
+        return sim.Index(bestX, bestY, bestZ);
     }
 
     public float Read(FdtdSimulation sim)
@@ -232,12 +235,15 @@ internal sealed class Injector
     public void After(int n) => _monopole.AddPressure(_sim, (float)(_strength * _pulse.At((n + 0.5) * _sim.Grid.Dt)));
 }
 
-/// <summary>Records the horizontal pressure slice for the animation (spec §8.1). Frame 0 is the moment of emission.</summary>
+/// <summary>
+/// Records the pressure slice for the animation (spec §8.1): in each column, the cell at the heatmap height above that
+/// column's floor. Frame 0 is the moment of emission.
+/// </summary>
 internal sealed class SliceRecorder
 {
     private readonly FdtdGrid _grid;
     private readonly AnimationSettings _anim;
-    private readonly int _factor, _nx, _nz, _y, _frames;
+    private readonly int _factor, _nx, _nz, _dy, _frames;
     private readonly double _originX, _originZ, _centre, _toPascal;
     private readonly float[] _values;
 
@@ -247,7 +253,7 @@ internal sealed class SliceRecorder
         _toPascal = 1 / pulse.PeakAt1M;
         _factor = Math.Max(1, (int)Math.Ceiling((double)Math.Max(grid.Nx, grid.Nz) / _anim.MaxSliceResolution));
         (_nx, _nz) = (Math.Max(1, grid.Nx / _factor), Math.Max(1, grid.Nz / _factor));
-        _y = Math.Clamp((int)(s.HeatmapHeightM / grid.Dx), 0, grid.Ny - 1);
+        _dy = Math.Clamp((int)(s.HeatmapHeightM / grid.Dx), 0, grid.Ny - 1); // cells above the floor cell
         _frames = (int)Math.Floor(Math.Min(_anim.MaxSeconds, s.IrLengthS) * 1000 / _anim.FrameIntervalMs + 1e-9);
         (_originX, _originZ) = (g.Vertices.Min(v => v.X), g.Vertices.Min(v => v.Z));
         _values = new float[checked(_frames * _nx * _nz)];
@@ -265,7 +271,10 @@ internal sealed class SliceRecorder
                     float sum = 0;
                     for (int x = i * _factor; x < Math.Min((i + 1) * _factor, _grid.Nx); x++)
                         for (int z = k * _factor; z < Math.Min((k + 1) * _factor, _grid.Nz); z++)
-                            sum += sim.Pressure[sim.Index(x, _y, z)];
+                        {
+                            var (lo, hi) = sim.Range(x, z);
+                            if (hi > lo) sum += sim.Pressure[sim.Index(x, Math.Min(lo + _dy, hi - 1), z)];
+                        }
                     _values[(f * _nz + k) * _nx + i] += (float)(sum / (_factor * _factor) * amplitude * _toPascal);
                 }
     }
@@ -287,6 +296,6 @@ internal sealed class SliceRecorder
         blobs.Add(OutputBlob.Float32("anim.waveslice.scale", scale, _frames));
         double spacing = _factor * _grid.Dx;
         return new WaveSliceAnimation("anim.waveslice", _anim.FrameIntervalMs, _frames, _nx, _nz, "int16", "anim.waveslice.scale",
-            _originX + spacing / 2, _originZ + spacing / 2, spacing, (_y + 0.5) * _grid.Dx);
+            _originX + spacing / 2, _originZ + spacing / 2, spacing, (_dy + 0.5) * _grid.Dx);
     }
 }

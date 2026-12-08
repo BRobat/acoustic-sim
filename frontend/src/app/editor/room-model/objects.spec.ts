@@ -66,8 +66,8 @@ describe('room properties', () => {
   it('sets surface materials for walls, floor and ceiling', () => {
     const doc = rect();
     expect(ok(setSurfaceMaterial(doc, 'w2', 'glass')).walls[1].materialId).toBe('glass');
-    expect(ok(setSurfaceMaterial(doc, 'floor', 'carpet')).floor.materialId).toBe('carpet');
-    expect(ok(setSurfaceMaterial(doc, 'ceiling', 'tile')).ceiling.materialId).toBe('tile');
+    expect(ok(setSurfaceMaterial(doc, 'floor', 'carpet')).floor).toMatchObject({ materialId: 'carpet' });
+    expect(ok(setSurfaceMaterial(doc, 'ceiling', 'tile')).ceiling).toMatchObject({ materialId: 'tile' });
     expect(setSurfaceMaterial(doc, 'w2', doc.walls[1].materialId)).toBe(doc);
   });
 

@@ -6,6 +6,12 @@ namespace Acoustics.Domain.Geometry;
 /// <summary>
 /// A whole room version: floor plan, height, surfaces' materials, sources, receivers, environment.
 /// <para>
+/// <see cref="Floor"/> and <see cref="Ceiling"/> are panel trees (<see cref="PanelNode"/>): one flat surface each
+/// (the floor at y = 0, the ceiling at <see cref="Height"/>) unless they are sliced into panels with their own
+/// heights and tilts, which needs schema version 3. <see cref="Height"/> stays the height of every ceiling panel
+/// without its own plane.
+/// </para>
+/// <para>
 /// The floor plan is the outer loop (<see cref="Vertices"/>/<see cref="Walls"/>, counter-clockwise) plus any number of
 /// <see cref="Holes"/> (columns: clockwise loops inside it). Holes need schema version 2; a v1 document has none.
 /// </para>
@@ -16,8 +22,8 @@ public sealed record RoomGeometry(
     double SnapStep,
     IReadOnlyList<Vertex> Vertices,
     IReadOnlyList<SurfaceRef> Walls,
-    SurfaceRef Floor,
-    SurfaceRef Ceiling,
+    PanelNode Floor,
+    PanelNode Ceiling,
     IReadOnlyList<Panel> Panels,
     IReadOnlyList<SoundSource> Sources,
     IReadOnlyList<Receiver> Receivers,
@@ -25,8 +31,8 @@ public sealed record RoomGeometry(
     HeatmapSettings Heatmap,
     IReadOnlyList<WallLoop>? Holes = null)
 {
-    /// <summary>The newest schema version. Version 1 (no holes) is still accepted.</summary>
-    public const int CurrentSchemaVersion = 2;
+    /// <summary>The newest schema version. Version 1 (no holes) and 2 (holes, flat floor and ceiling) are still accepted.</summary>
+    public const int CurrentSchemaVersion = 3;
     public const int MinSchemaVersion = 1;
 
     /// <summary>The columns. A missing <c>holes</c> key (every v1 document) reads as an empty list.</summary>
@@ -37,6 +43,12 @@ public sealed record RoomGeometry(
 
     /// <summary>The outer loop first, then every hole in order.</summary>
     public IEnumerable<WallLoop> Loops() => Holes.Prepend(Outline());
+
+    /// <summary>True when the floor or ceiling is sliced or has its own plane (schema version 3).</summary>
+    public bool HasPanels() => Floor.NeedsSchemaV3() || Ceiling.NeedsSchemaV3();
+
+    /// <summary>Every floor and ceiling panel (leaf), floor first.</summary>
+    public IEnumerable<PanelNode> FloorAndCeilingPanels() => Floor.Leaves().Concat(Ceiling.Leaves());
 }
 
 /// <summary>
@@ -53,7 +65,7 @@ public sealed record WallLoop(IReadOnlyList<Vertex> Vertices, IReadOnlyList<Surf
 /// <summary>A floor-plan corner in the XZ plane.</summary>
 public sealed record Vertex(string Id, double X, double Z);
 
-/// <summary>A wall, the floor or the ceiling: its id and the one material it uses.</summary>
+/// <summary>A wall (or a plain floor or ceiling, which converts to a <see cref="PanelNode"/>): its id and the one material it uses.</summary>
 public sealed record SurfaceRef(string Id, string MaterialId);
 
 /// <summary>Reserved for free-standing panels (later). Must be empty in v1 (rule G9).</summary>

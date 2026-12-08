@@ -133,7 +133,11 @@ export class EditorPageComponent {
         this.viewport().frameRoom();
         return;
       case 's':
-        if (editing) this.store.sliceSelectedWall();
+        if (editing) {
+          const kind = this.store.selection()?.kind;
+          if (kind === 'floor' || kind === 'ceiling') this.store.sliceSelectedPanel();
+          else this.store.sliceSelectedWall();
+        }
         return;
       case 'delete':
       case 'backspace':

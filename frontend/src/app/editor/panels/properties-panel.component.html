@@ -16,6 +16,15 @@
   @case ('ceiling') {
     <app-surface-panel [selection]="sel!" />
   }
+  @case ('seam') {
+    <section class="panel-section">
+      <h2 class="panel-title">Seam</h2>
+      <button class="btn w-full" [disabled]="!seamMergeable()" (click)="store.mergeSelectedSeam()">
+        Merge the panels on both sides
+      </button>
+      <p class="mt-2 text-xs text-slate-400">Drag the seam to move it across the floor or ceiling.</p>
+    </section>
+  }
   @case ('source') {
     <app-source-panel [id]="sel!.id" />
   }

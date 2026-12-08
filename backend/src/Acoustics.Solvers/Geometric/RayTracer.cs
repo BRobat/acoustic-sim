@@ -16,7 +16,7 @@ internal sealed class RayTracer
     private const float RouletteThreshold = 1e-6f;
     private const float RouletteSurvival = 0.1f;
 
-    private readonly WallBvh _bvh;
+    private readonly SurfaceBvh _bvh;
     private readonly Vector3[] _normals;
     private readonly float[][] _reflection; // [surface][band] = 1 − α
     private readonly float[] _scattering;
@@ -32,11 +32,11 @@ internal sealed class RayTracer
     public long Reflections => _reflections;
     public long LostRays => _lost;
 
-    public RayTracer(RoomGeometry g, RoomModel room, WallBvh bvh, SoundSource source, int rays, int ismOrder, ulong seed)
+    public RayTracer(RoomGeometry g, RoomModel room, SurfaceBvh bvh, SoundSource source, int rays, int ismOrder, ulong seed)
     {
         (_bvh, _source, _rays, _ismOrder, _seed) = (bvh, source, rays, ismOrder, seed);
         _c = Air.SpeedOfSound(g.Environment.TemperatureC);
-        _normals = room.Surfaces.Select(s => WallBvh.V(s.Normal)).ToArray();
+        _normals = room.Surfaces.Select(s => SurfaceBvh.V(s.Normal)).ToArray();
         _reflection = room.Surfaces.Select(s => s.Absorption.Select(a => (float)(1 - a)).ToArray()).ToArray();
         _scattering = room.Surfaces.Select(s => (float)s.Scattering).ToArray();
         _axis = Directivity.Axis(source.YawDeg, source.PitchDeg);
@@ -140,7 +140,7 @@ internal sealed class RayTracer
         // Fibonacci sphere: evenly spread directions.
         double y = 1 - 2 * (ray + 0.5) / _rays, r = Math.Sqrt(1 - y * y), phi = ray * Math.PI * (3 - Math.Sqrt(5));
         var d = new Vector3((float)(r * Math.Cos(phi)), (float)y, (float)(r * Math.Sin(phi)));
-        return (new Rng(Rng.Mix(_seed * 0x1_0000_0001UL + (ulong)ray)), WallBvh.V(_source.Position),
+        return (new Rng(Rng.Mix(_seed * 0x1_0000_0001UL + (ulong)ray)), SurfaceBvh.V(_source.Position),
             Vector3.Normalize(Vector3.Transform(d, _rotation)));
     }
 

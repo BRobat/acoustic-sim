@@ -1,7 +1,7 @@
 import { DataTexture, DoubleSide, Group, Mesh, ShaderMaterial } from 'three';
 import { waveFrameAt } from '../../../results/result-data';
 import type { WaveData } from '../../../results/result-types';
-import { GRID_VERTEX, cellTexture, cssColour, gridQuad, setSmooth, writeCells } from './textures';
+import { FloorAt, GRID_VERTEX, cellTexture, cssColour, gridQuad, setSmooth, terrainGrid, writeCells } from './textures';
 
 /** Diverging: positive pressure in the method colour, negative dark; alpha grows with |p|. */
 const FRAGMENT = /* glsl */ `
@@ -21,8 +21,8 @@ export class WaveSliceLayer {
   private mesh: Mesh<ReturnType<typeof gridQuad>, ShaderMaterial> | null = null;
   private frame = new Float32Array(0);
 
-  update(wave: WaveData | null, timeMs: number, colour: string): void {
-    if (wave !== this.source) this.build(wave);
+  update(wave: WaveData | null, timeMs: number, colour: string, floorAt: FloorAt | null = null): void {
+    if (wave !== this.source) this.build(wave, floorAt);
     if (!wave || !this.texture || !this.mesh) return;
     this.mesh.material.uniforms['tint'].value = cssColour(colour);
     const { nx, nz, frames, frameIntervalMs } = wave.anim;
@@ -31,7 +31,7 @@ export class WaveSliceLayer {
     writeCells(this.texture, this.frame, (p) => Math.max(-1, Math.min(1, p / wave.reference)));
   }
 
-  private build(wave: WaveData | null): void {
+  private build(wave: WaveData | null, floorAt: FloorAt | null): void {
     this.clear();
     this.source = wave;
     if (!wave) return;
@@ -47,7 +47,7 @@ export class WaveSliceLayer {
       depthWrite: false,
       side: DoubleSide,
     });
-    this.mesh = new Mesh(gridQuad(wave.anim, heightM), material);
+    this.mesh = new Mesh(floorAt ? terrainGrid(wave.anim, heightM, floorAt) : gridQuad(wave.anim, heightM), material);
     this.mesh.renderOrder = 2;
     this.group.add(this.mesh);
   }
