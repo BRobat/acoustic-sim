@@ -13,7 +13,12 @@ import {
 import { MIN_CORNERS, allLoops } from './loops';
 import { EPS, onGrid } from './grid';
 import { MAX_HEIGHT, MIN_HEIGHT } from './room-props';
-import { Issue, MIN_SURFACE_CLEARANCE, RoomDoc, Vec3, WallLoop } from './types';
+import { clearance, containsPoint, criticalPoints, hasPanels, leafAt, leaves, nodes, roomShape, RoomShape } from './panel-layout';
+import { MAX_TILT_DEG } from './panels';
+import { Issue, MIN_SURFACE_CLEARANCE, PanelNode, RoomDoc, Vec3, WallLoop, isSplit } from './types';
+
+/** At most this many panels per floor or ceiling (BE MaxPanelsPerTree). */
+export const MAX_PANELS_PER_TREE = 64;
 
 /** The parts of a material needed for checks M1/M2. */
 export interface MaterialInfo {
@@ -43,14 +48,19 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
     );
   }
 
+  // Floor and ceiling panels, then headroom once the plan and both trees are sound.
+  const panelsOk = validatePanels(doc, doc.floor, 'floor', issues) && validatePanels(doc, doc.ceiling, 'ceiling', issues);
+  if (geometryOk && panelsOk && !issues.some((i) => i.code.startsWith('geometry.'))) validateHeadroom(doc, issues);
+
   // G9: panels
   if (doc.panels.length > 0) {
     issues.push(issue('geometry.panels_not_supported', 'Free-standing panels are not supported yet', []));
   }
 
   // S1: placement
-  if (geometryOk) {
-    for (const o of [...doc.sources, ...doc.receivers]) validatePlacement(doc, o, issues);
+  if (geometryOk && panelsOk && !issues.some((i) => i.code === 'geometry.headroom')) {
+    const shape = hasPanels(doc) ? roomShape(doc) : null;
+    for (const o of [...doc.sources, ...doc.receivers]) validatePlacement(doc, shape, o, issues);
   }
 
   // S2: source level
@@ -85,7 +95,7 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
   // M1/M2: materials
   if (materials) {
     const byId = new Map(materials.map((m) => [m.id, m]));
-    const surfaces = [...allLoops(doc).flatMap((l) => l.walls), doc.floor, doc.ceiling];
+    const surfaces = [...allLoops(doc).flatMap((l) => l.walls), ...leaves(doc.floor), ...leaves(doc.ceiling)];
     const missing = surfaces.filter((s) => !byId.has(s.materialId));
     if (missing.length) {
       issues.push(issue('material.not_found', 'Some surfaces use an unknown material', missing.map((s) => s.id)));
@@ -220,21 +230,95 @@ function validateLoop(doc: RoomDoc, loop: WallLoop, k: number, issues: Issue[]):
   return ok;
 }
 
+function validatePanels(doc: RoomDoc, root: PanelNode, name: string, issues: Issue[]): boolean {
+  let ok = true;
+  let count = 0;
+  const finite = (...v: number[]) => v.every(Number.isFinite);
+  for (const node of nodes(root)) {
+    if (isSplit(node)) {
+      const c = node.cut;
+      if (!node.left || !node.right) {
+        issues.push(issue('geometry.invalid_panel', `Split ${node.id} of the ${name} needs a left and a right part`, [node.id]));
+        ok = false;
+      }
+      if (!finite(c.ax, c.az, c.bx, c.bz) || Math.hypot(c.bx - c.ax, c.bz - c.az) < EPS) {
+        issues.push(issue('geometry.invalid_cut', `The cut of ${node.id} needs two different points`, [node.id]));
+        ok = false;
+      } else if (![c.ax, c.az, c.bx, c.bz].every((v) => onGrid(v, doc.snapStep))) {
+        issues.push(issue('geometry.cut_off_grid', `The cut of ${node.id} is not on the ${doc.snapStep} m grid`, [node.id]));
+      }
+      continue;
+    }
+    count++;
+    if (!node.materialId) {
+      issues.push(issue('geometry.invalid_panel', `Panel ${node.id} of the ${name} has no material`, [node.id]));
+      ok = false;
+    }
+    const plane = node.plane;
+    if (!plane) continue;
+    if (!finite(plane.y, plane.tiltDeg) || Math.abs(plane.y) > MAX_HEIGHT) {
+      issues.push(issue('geometry.height_out_of_range', `Panel ${node.id} must be between ${-MAX_HEIGHT} and ${MAX_HEIGHT} m`, [node.id]));
+      ok = false;
+    }
+    if (Math.abs(plane.tiltDeg) > MAX_TILT_DEG + EPS) {
+      issues.push(issue('geometry.tilt_out_of_range', `Panel ${node.id} may tilt at most ${MAX_TILT_DEG}°`, [node.id]));
+      ok = false;
+    }
+    const h = plane.hinge;
+    if (h && (!finite(h.ax, h.az, h.bx, h.bz) || Math.hypot(h.bx - h.ax, h.bz - h.az) < EPS)) {
+      issues.push(issue('geometry.invalid_cut', `The hinge of ${node.id} needs two different points`, [node.id]));
+      ok = false;
+    }
+  }
+  if (count > MAX_PANELS_PER_TREE) {
+    issues.push(issue('geometry.invalid_panel', `The ${name} has ${count} panels (at most ${MAX_PANELS_PER_TREE})`, []));
+    ok = false;
+  }
+  return ok;
+}
+
+/** The ceiling stays MIN_HEIGHT above the floor everywhere; the room is at most MAX_HEIGHT tall overall. */
+function validateHeadroom(doc: RoomDoc, issues: Issue[]): void {
+  if (!hasPanels(doc)) return;
+  const points = criticalPoints(doc);
+  if (!points.length) return;
+  const low = points.reduce((a, p) => (p.ceiling - p.floor < a.ceiling - a.floor ? p : a));
+  if (low.ceiling - low.floor < MIN_HEIGHT - EPS) {
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    issues.push(
+      issue(
+        'geometry.headroom',
+        `The ceiling is only ${r2(low.ceiling - low.floor)} m above the floor at (${r2(low.x)}, ${r2(low.z)}); it must be at least ${MIN_HEIGHT} m`,
+        [leafAt(doc.floor, low.x, low.z).id, leafAt(doc.ceiling, low.x, low.z).id],
+      ),
+    );
+  }
+  const extent = Math.max(...points.map((p) => p.ceiling)) - Math.min(...points.map((p) => p.floor));
+  if (extent > MAX_HEIGHT + EPS) {
+    issues.push(
+      issue('geometry.height_out_of_range', `From the lowest floor to the highest ceiling the room is ${Math.round(extent * 10) / 10} m; at most ${MAX_HEIGHT} m`, []),
+    );
+  }
+}
+
 function validatePlacement(
   doc: RoomDoc,
+  shape: RoomShape | null,
   o: { id: string; name: string; position: Vec3 },
   issues: Issue[],
 ): void {
   const p = o.position;
-  const inside =
-    pointInPolygon(p, doc.vertices) && !doc.holes.some((h) => pointInPolygon(p, h.vertices)) && p.y > 0 && p.y < doc.height;
+  const inside = shape
+    ? containsPoint(doc, p)
+    : pointInPolygon(p, doc.vertices) && !doc.holes.some((h) => pointInPolygon(p, h.vertices)) && p.y > 0 && p.y < doc.height;
   if (!inside) {
     issues.push(issue('placement.outside_room', `${o.name} is outside the room`, [o.id]));
     return;
   }
-  const wallDistance = Math.min(...allLoops(doc).map((l) => distanceToWalls(p, l.vertices)));
-  const clearance = Math.min(wallDistance, p.y, doc.height - p.y);
-  if (clearance < MIN_SURFACE_CLEARANCE - EPS) {
+  const gap = shape
+    ? clearance(shape, p)
+    : Math.min(Math.min(...allLoops(doc).map((l) => distanceToWalls(p, l.vertices))), p.y, doc.height - p.y);
+  if (gap < MIN_SURFACE_CLEARANCE - EPS) {
     issues.push(
       issue('placement.too_close_to_surface', `${o.name} is closer than ${MIN_SURFACE_CLEARANCE} m to a surface`, [
         o.id,

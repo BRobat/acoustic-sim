@@ -132,6 +132,58 @@ describe('validate', () => {
     expect(codes(at(0.1, 1, 2))).toEqual([]);
   });
 
+  it('floor and ceiling panels: cuts, tilt, headroom and placement above a step', () => {
+    const base = rect();
+    const cut = { ax: 3, az: 0, bx: 3, bz: 4 };
+    const step: RoomDoc = {
+      ...base,
+      floor: {
+        id: 'fs',
+        cut,
+        left: { id: 'floor', materialId: 'mat-parquet' },
+        right: { id: 'fR', materialId: 'mat-parquet', plane: { y: 1, tiltDeg: 0 } },
+      },
+    };
+    expect(validate(step)).toEqual([]);
+    const off = { ...step, floor: { ...step.floor, cut: { ...cut, ax: 3.05, bx: 3.05 } } } as RoomDoc;
+    expect(codes(off)).toEqual(['geometry.cut_off_grid']);
+    const degenerate = { ...step, floor: { ...step.floor, cut: { ...cut, bz: 0 } } } as RoomDoc;
+    expect(codes(degenerate)).toContain('geometry.invalid_cut');
+
+    const low: RoomDoc = { ...step, ceiling: { id: 'ceiling', materialId: 'mat-plaster', plane: { y: 1.4, tiltDeg: 0 } } };
+    expect(validate(low)).toEqual([
+      expect.objectContaining({ code: 'geometry.headroom', ids: expect.arrayContaining(['fR', 'ceiling']) }),
+    ]);
+    const steep: RoomDoc = {
+      ...base,
+      ceiling: { id: 'ceiling', materialId: 'mat-plaster', plane: { y: 3, hinge: cut, tiltDeg: 70 } },
+    };
+    expect(codes(steep)).toContain('geometry.tilt_out_of_range');
+
+    // 1 m up on the raised half is only 0 m above its floor; 1.5 m is fine.
+    const at = (x: number, y: number): RoomDoc => ({ ...step, receivers: [{ id: 'r', name: 'R', position: { x, y, z: 2 } }] });
+    expect(codes(at(4, 1))).toEqual(['placement.outside_room']);
+    expect(codes(at(4, 1.05))).toEqual(['placement.too_close_to_surface']);
+    expect(codes(at(2.95, 0.5))).toEqual(['placement.too_close_to_surface']); // next to the riser
+    expect(codes(at(4, 1.5))).toEqual([]);
+  });
+
+  it('M1 checks every floor and ceiling panel', () => {
+    const doc: RoomDoc = {
+      ...rect(),
+      ceiling: {
+        id: 'cs',
+        cut: { ax: 3, az: 0, bx: 3, bz: 4 },
+        left: { id: 'ceiling', materialId: 'mat-plaster' },
+        right: { id: 'cR', materialId: 'mat-missing' },
+      },
+    };
+    const m = (id: string): MaterialInfo => ({ id, absorption: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1], scattering: 0.1 });
+    expect(validate(doc, [m('mat-plaster'), m('mat-parquet')])).toEqual([
+      expect.objectContaining({ code: 'material.not_found', ids: ['cR'] }),
+    ]);
+  });
+
   it('S2: custom spectrum needs 6 bands', () => {
     const base = rect();
     const src = base.sources[0];

@@ -21,10 +21,20 @@ import {
   dropLinks,
   hasVertex,
   hasWall,
+  isSplit,
+  leaves,
+  nodes,
   isRejection,
   mergeWall,
   moveCorner,
   settleRoom,
+  prunePanels,
+  slicePanel,
+  splitPanelAt,
+  setPanelHeight,
+  setPanelTilt,
+  mergePanels,
+  parentSplit,
   sliceWall,
   splitWallAt,
   validate,
@@ -43,9 +53,11 @@ function selectionExists(doc: RoomDoc, sel: Selection): boolean {
     case 'wall':
       return hasWall(doc, sel.id);
     case 'floor':
-      return doc.floor.id === sel.id;
+      return leaves(doc.floor).some((l) => l.id === sel.id);
     case 'ceiling':
-      return doc.ceiling.id === sel.id;
+      return leaves(doc.ceiling).some((l) => l.id === sel.id);
+    case 'seam':
+      return [...nodes(doc.floor), ...nodes(doc.ceiling)].some((n) => n.id === sel.id && isSplit(n));
     case 'source':
       return doc.sources.some((s) => s.id === sel.id);
     case 'receiver':
@@ -182,7 +194,7 @@ export class EditorStore {
       this.toast.show(settled.reason, 'error');
       return;
     }
-    doc = settled;
+    doc = prunePanels(settled);
     if (doc === start) {
       this.room.set(start);
       return;
@@ -262,7 +274,8 @@ export class EditorStore {
   setCornerPosition(vertexId: string, p: P2): void {
     this.apply((doc) => {
       const moved = moveCorner(doc, vertexId, p);
-      return isRejection(moved) ? moved : settleRoom(moved);
+      const settled = isRejection(moved) ? moved : settleRoom(moved);
+      return isRejection(settled) ? settled : prunePanels(settled);
     });
     this.dropStaleSelection();
   }
@@ -293,6 +306,63 @@ export class EditorStore {
     this.commit(this.room(), result.doc);
     this.sliceLinks.update((l) => dropLinks(l, result.removedWallId));
     this.selection.set({ kind: 'wall', id: result.keptWallId });
+  }
+
+  // --- Floor and ceiling panels ---
+
+  private selectedPanel(): Selection | null {
+    const sel = this.selection();
+    return (sel?.kind === 'floor' || sel?.kind === 'ceiling') && !this.readOnly() && !this.gestureStart ? sel : null;
+  }
+
+  /** Slices the selected floor/ceiling panel in two across its longer side; the new half is selected. */
+  sliceSelectedPanel(): void {
+    const sel = this.selectedPanel();
+    if (!sel) return;
+    const result = slicePanel(this.room(), sel.id);
+    if (isRejection(result)) {
+      this.toast.show(result.reason, 'error');
+      return;
+    }
+    this.commit(this.room(), result.doc);
+    this.selection.set({ kind: sel.kind, id: result.newPanelId });
+  }
+
+  /** Splits the selected panel through the grid point nearest `p` (Alt+click). */
+  splitSelectedPanelAt(p: P2): void {
+    const sel = this.selectedPanel();
+    if (!sel) return;
+    const result = splitPanelAt(this.room(), sel.id, p);
+    if (isRejection(result)) {
+      this.toast.show(result.reason, 'error');
+      return;
+    }
+    this.commit(this.room(), result.doc);
+    this.selection.set({ kind: sel.kind, id: result.newPanelId });
+  }
+
+  setSelectedPanelHeight(y: number): void {
+    const sel = this.selectedPanel();
+    if (sel) this.apply((doc) => setPanelHeight(doc, sel.id, y));
+  }
+
+  setSelectedPanelTilt(edgeIndex: number, deg: number): void {
+    const sel = this.selectedPanel();
+    if (sel) this.apply((doc) => setPanelTilt(doc, sel.id, edgeIndex, deg));
+  }
+
+  /** Merges the selected panel with its sibling; the merged panel is selected. */
+  mergeSelectedPanel(): void {
+    const sel = this.selectedPanel();
+    const split = sel && parentSplit(this.room(), sel.id);
+    if (!sel || !split) return;
+    const result = mergePanels(this.room(), split.id);
+    if (isRejection(result)) {
+      this.toast.show(result.reason, 'error');
+      return;
+    }
+    this.commit(this.room(), result.doc);
+    this.selection.set({ kind: sel.kind, id: result.panelId });
   }
 
   deleteSelectedObject(): void {

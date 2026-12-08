@@ -15,7 +15,9 @@ import {
   setHeatmapHeight,
   setHeight,
   setSnapStep,
-  floorArea,
+  leaves,
+  maxHeadroom,
+  roomShape,
 } from '../room-model';
 
 interface EnvironmentPreset {
@@ -56,9 +58,18 @@ export class RoomPanelComponent {
   protected readonly stats = computed(() => {
     const doc = this.room();
     const b = bounds(doc.vertices);
-    const area = floorArea(doc);
+    const shape = roomShape(doc);
     const r = (v: number) => Math.round(v * 100) / 100;
-    return { width: r(b.maxX - b.minX), depth: r(b.maxZ - b.minZ), area: r(area), volume: r(area * doc.height) };
+    return { width: r(b.maxX - b.minX), depth: r(b.maxZ - b.minZ), area: r(shape.floorArea), volume: r(shape.volume) };
+  });
+
+  /** The heatmap height is above the local floor, so it can go up to the tallest headroom. */
+  protected readonly heatmapMax = computed(() => Math.floor(maxHeadroom(this.room()) * 10) / 10);
+
+  /** The ceiling's material, or null when its panels use different ones. */
+  protected readonly ceilingMaterial = computed(() => {
+    const ids = new Set(leaves(this.room().ceiling).map((l) => l.materialId));
+    return ids.size === 1 ? [...ids][0] : null;
   });
 
   protected readonly snapOptions = computed(() =>
@@ -89,6 +100,6 @@ export class RoomPanelComponent {
   }
 
   protected selectCeiling(): void {
-    this.store.select({ kind: 'ceiling', id: this.room().ceiling.id });
+    this.store.select({ kind: 'ceiling', id: leaves(this.room().ceiling)[0].id });
   }
 }

@@ -1,5 +1,7 @@
 import { EPS, clamp, onGrid, snap } from './grid';
 import { allVertices, focusLoop, locateWall, unfocusLoop } from './loops';
+import { cuts, maxHeadroom } from './panel-layout';
+import { setPanelMaterial } from './panels';
 import { Environment, Rejection, RoomDoc, SNAP_STEPS, reject } from './types';
 
 export const MIN_HEIGHT = 0.5;
@@ -16,7 +18,10 @@ export function setHeight(doc: RoomDoc, height: number): RoomDoc | Rejection {
 
 /** True when every vertex already lies on the grid for `step` (changing snap never moves geometry). */
 export function geometryFitsSnap(doc: RoomDoc, step: number): boolean {
-  return allVertices(doc).every((v) => onGrid(v.x, step) && onGrid(v.z, step));
+  return (
+    allVertices(doc).every((v) => onGrid(v.x, step) && onGrid(v.z, step)) &&
+    [...cuts(doc.floor), ...cuts(doc.ceiling)].every((c) => [c.ax, c.az, c.bx, c.bz].every((v) => onGrid(v, step)))
+  );
 }
 
 export function setSnapStep(doc: RoomDoc, step: number): RoomDoc | Rejection {
@@ -27,14 +32,10 @@ export function setSnapStep(doc: RoomDoc, step: number): RoomDoc | Rejection {
   return step === doc.snapStep ? doc : { ...doc, snapStep: step };
 }
 
-/** Sets the material of a wall, the floor or the ceiling. */
+/** Sets the material of a wall or a floor/ceiling panel. */
 export function setSurfaceMaterial(doc: RoomDoc, surfaceId: string, materialId: string): RoomDoc | Rejection {
-  if (doc.floor.id === surfaceId) {
-    return doc.floor.materialId === materialId ? doc : { ...doc, floor: { ...doc.floor, materialId } };
-  }
-  if (doc.ceiling.id === surfaceId) {
-    return doc.ceiling.materialId === materialId ? doc : { ...doc, ceiling: { ...doc.ceiling, materialId } };
-  }
+  const panel = setPanelMaterial(doc, surfaceId, materialId);
+  if (panel) return panel;
   const ref = locateWall(doc, surfaceId);
   if (!ref) return reject('Surface not found');
   const view = focusLoop(doc, ref.loop);
@@ -52,9 +53,11 @@ export function setEnvironment(doc: RoomDoc, patch: Partial<Environment>): RoomD
   return { ...doc, environment: env };
 }
 
+/** The heatmap height is measured from the floor under each point; it must fit under the ceiling somewhere. */
 export function setHeatmapHeight(doc: RoomDoc, heightM: number): RoomDoc | Rejection {
-  if (!Number.isFinite(heightM) || heightM <= 0 || heightM >= doc.height) {
-    return reject(`Heatmap height must be between 0 and ${doc.height} m`);
+  const max = maxHeadroom(doc);
+  if (!Number.isFinite(heightM) || heightM <= 0 || heightM >= max) {
+    return reject(`Heatmap height must be between 0 and ${Math.round(max * 100) / 100} m`);
   }
   return { ...doc, heatmap: { ...doc.heatmap, heightM } };
 }

@@ -22,6 +22,49 @@ export interface Surface {
   readonly materialId: string;
 }
 
+/**
+ * A line in the plan through two points (a → b): a cut between two floor/ceiling panels, or the hinge a
+ * tilted panel turns around. "Left" of it is where the air is for a wall running a → b.
+ */
+export interface CutLine {
+  readonly ax: number;
+  readonly az: number;
+  readonly bx: number;
+  readonly bz: number;
+}
+
+/**
+ * A panel's plane. Flat at `y` without a hinge; with one, `y` is the height along the hinge line and
+ * the panel rises by tan(tiltDeg) per metre towards the hinge's left side (negative: falls).
+ */
+export interface Plane {
+  readonly y: number;
+  readonly hinge?: CutLine;
+  readonly tiltDeg: number;
+}
+
+/** A floor or ceiling panel (BE schema v3). Without a plane: the floor at 0, the ceiling at `height`. */
+export interface PanelLeaf {
+  readonly id: string;
+  readonly materialId: string;
+  readonly plane?: Plane;
+}
+
+/** A floor or ceiling cut in two: `left` is the part left of the cut line. */
+export interface PanelSplit {
+  readonly id: string;
+  readonly cut: CutLine;
+  readonly left: PanelNode;
+  readonly right: PanelNode;
+}
+
+/** The floor or the ceiling: one panel, or a tree of cuts whose leaves are panels. */
+export type PanelNode = PanelLeaf | PanelSplit;
+
+export function isSplit(n: PanelNode): n is PanelSplit {
+  return (n as PanelSplit).cut !== undefined;
+}
+
 export interface Vec3 {
   readonly x: number;
   readonly y: number;
@@ -80,8 +123,8 @@ export interface WallLoop {
 }
 
 export interface RoomDoc {
-  /** 1 while the room has no holes; the serializer writes 2 when it has (spec §13 v2 proposal). */
-  readonly schemaVersion: 1 | 2;
+  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels; the serializer picks the lowest that fits. */
+  readonly schemaVersion: 1 | 2 | 3;
   readonly height: number;
   readonly snapStep: number;
   /** The outer loop. */
@@ -89,8 +132,9 @@ export interface RoomDoc {
   readonly walls: readonly Wall[];
   /** Inner loops (columns), clockwise. Empty for most rooms. */
   readonly holes: readonly WallLoop[];
-  readonly floor: Surface;
-  readonly ceiling: Surface;
+  /** The floor and ceiling panel trees (a single `{id, materialId}` panel in a plain room). */
+  readonly floor: PanelNode;
+  readonly ceiling: PanelNode;
   /** Reserved for free-standing panels; must be empty in v1. */
   readonly panels: readonly unknown[];
   readonly sources: readonly Source[];
@@ -99,7 +143,8 @@ export interface RoomDoc {
   readonly heatmap: HeatmapSettings;
 }
 
-export type SelectionKind = 'wall' | 'floor' | 'ceiling' | 'source' | 'receiver' | 'corner';
+/** `floor`/`ceiling` select a panel (leaf); `seam` selects a cut between panels (a split's id). */
+export type SelectionKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner';
 
 export interface Selection {
   readonly kind: SelectionKind;

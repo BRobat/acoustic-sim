@@ -16,7 +16,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { RoomDoc, allVertices, allWalls, bounds, boundsCentre } from '../../editor/room-model';
+import { RoomDoc, allVertices, allWalls, bounds, boundsCentre, leaves } from '../../editor/room-model';
 import { EPS } from '../../editor/room-model/grid';
 import { PickKind } from './picking';
 
@@ -101,10 +101,10 @@ export class RoomLayer {
     shape.holes = doc.holes.map((l) => new Path(l.vertices.map((v) => new Vector2(v.x, -v.z))));
     const floorGeom = new ShapeGeometry(shape);
     floorGeom.rotateX(-Math.PI / 2);
-    this.floor = this.surface(floorGeom, doc.floor.id, 'floor', colour(doc.floor.materialId), 0);
+    this.floor = this.surface(floorGeom, leaves(doc.floor)[0].id, 'floor', colour(leaves(doc.floor)[0].materialId), 0);
     const ceilGeom = new ShapeGeometry(shape);
     ceilGeom.rotateX(-Math.PI / 2);
-    this.ceiling = this.surface(ceilGeom, doc.ceiling.id, 'ceiling', colour(doc.ceiling.materialId), h);
+    this.ceiling = this.surface(ceilGeom, leaves(doc.ceiling)[0].id, 'ceiling', colour(leaves(doc.ceiling)[0].materialId), h);
 
     // Corner handles at floor level (spec §3.7); one shared geometry per build.
     const cornerGeom = new CylinderGeometry(CORNER_RADIUS, CORNER_RADIUS, CORNER_HEIGHT, 20);

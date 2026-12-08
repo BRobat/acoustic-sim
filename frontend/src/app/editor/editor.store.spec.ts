@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { EditorStore, HISTORY_LIMIT } from './editor.store';
-import { beginWallDrag, moveWall, setHeight, setSurfaceMaterial } from './room-model';
+import { beginWallDrag, ceilingY, isSplit, leaves, moveWall, setHeight, setSurfaceMaterial } from './room-model';
 import { ok, poly } from './room-model/room-test-utils';
 
 describe('EditorStore', () => {
@@ -125,5 +125,46 @@ describe('EditorStore', () => {
     store.mergeSelectedWall('previous');
     expect(store.room().walls.length).toBe(3);
     expect(store.selection()).toEqual({ kind: 'wall', id: kept });
+  });
+
+  it('slices, raises, tilts and merges ceiling panels, one undo step each', () => {
+    const ceilingId = leaves(store.room().ceiling)[0].id;
+    store.select({ kind: 'ceiling', id: ceilingId });
+    store.sliceSelectedPanel();
+    const slicedDoc = store.room();
+    expect(isSplit(slicedDoc.ceiling)).toBe(true);
+    const right = store.selection()!;
+    expect(right.kind).toBe('ceiling');
+    expect(right.id).not.toBe(ceilingId);
+
+    store.setSelectedPanelHeight(4);
+    expect(ceilingY(store.room(), 5, 2)).toBe(4);
+    store.setSelectedPanelTilt(0, 10);
+    expect(leaves(store.room().ceiling)[1].plane?.tiltDeg).toBe(10);
+
+    store.mergeSelectedPanel();
+    expect(isSplit(store.room().ceiling)).toBe(false);
+    expect(store.selection()).toEqual({ kind: 'ceiling', id: ceilingId });
+
+    store.undo(); // merge
+    store.undo(); // tilt
+    store.undo(); // height
+    expect(store.room()).toBe(slicedDoc);
+    store.undo(); // slice
+    expect(isSplit(store.room().ceiling)).toBe(false);
+  });
+
+  it('keeps a seam selected while it exists and drops it once merged away', () => {
+    const floorId = leaves(store.room().floor)[0].id;
+    store.select({ kind: 'floor', id: floorId });
+    store.sliceSelectedPanel();
+    const seam = store.room().floor.id;
+    store.select({ kind: 'seam', id: seam });
+    store.select({ kind: 'floor', id: floorId });
+    store.mergeSelectedPanel();
+    store.select({ kind: 'seam', id: seam });
+    store.undo();
+    store.redo();
+    expect(store.selection()).toBeNull();
   });
 });

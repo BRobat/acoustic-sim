@@ -1,0 +1,624 @@
+/**
+ * Floor and ceiling panels as 3D geometry: heights at a point, panel regions, risers between panels,
+ * walls that follow the floor and ceiling, areas and volume. A port of the backend's `RoomShape`
+ * (Acoustics.Domain/Geometry/RoomShape.cs); the two must agree. Pure TypeScript.
+ */
+import { P2, pointInPolygon, pointSegmentDistance } from './geometry';
+import { allLoops } from './loops';
+import { CutLine, PanelLeaf, PanelNode, Plane, RoomDoc, Vec3, isSplit } from './types';
+
+const PROBE = 1e-6; // how far off a line we look to see which panel is there
+const TINY = 1e-9;
+
+export type ShapeKind = 'wall' | 'floor' | 'ceiling';
+
+/** A boundary surface: a flat polygon (with holes for panels cut by columns), its normal towards the air, and its area. */
+export interface ShapeSurface {
+  readonly id: string;
+  readonly kind: ShapeKind;
+  readonly materialId: string;
+  readonly polygon: readonly Vec3[];
+  readonly holes: readonly (readonly Vec3[])[];
+  readonly normal: Vec3;
+  readonly area: number;
+  /** For risers: the panel it belongs to (its id is `owner~other~k`). */
+  readonly riserOf?: string;
+}
+
+export interface RoomShape {
+  readonly surfaces: readonly ShapeSurface[];
+  readonly floorArea: number;
+  readonly volume: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
+// ── lines and planes ─────────────────────────────────────────────────────────────────────────────
+
+export function cutLength(c: CutLine): number {
+  return Math.hypot(c.bx - c.ax, c.bz - c.az);
+}
+
+/** Unscaled side test: > 0 left of a → b, < 0 right, 0 on the line. */
+export function cutSide(c: CutLine, x: number, z: number): number {
+  return (c.bx - c.ax) * (z - c.az) - (c.bz - c.az) * (x - c.ax);
+}
+
+/** Signed distance from (x, z) to the line, positive on the left. */
+export function cutDistance(c: CutLine, x: number, z: number): number {
+  return cutSide(c, x, z) / cutLength(c);
+}
+
+export function planeSlope(p: Plane): number {
+  return !p.hinge || p.tiltDeg === 0 ? 0 : Math.tan((p.tiltDeg * Math.PI) / 180);
+}
+
+export function planeAt(p: Plane, x: number, z: number): number {
+  const s = planeSlope(p);
+  return s === 0 || !p.hinge ? p.y : p.y + s * cutDistance(p.hinge, x, z);
+}
+
+/** ∂y/∂x and ∂y/∂z. */
+export function planeGradient(p: Plane): { gx: number; gz: number } {
+  const s = planeSlope(p);
+  if (s === 0 || !p.hinge) return { gx: 0, gz: 0 };
+  const len = cutLength(p.hinge);
+  return { gx: (-s * (p.hinge.bz - p.hinge.az)) / len, gz: (s * (p.hinge.bx - p.hinge.ax)) / len };
+}
+
+// ── trees ────────────────────────────────────────────────────────────────────────────────────────
+
+/** The panels (leaves), left before right. */
+export function leaves(n: PanelNode): PanelLeaf[] {
+  return isSplit(n) ? [...leaves(n.left), ...leaves(n.right)] : [n];
+}
+
+/** Every node, parents first. */
+export function nodes(n: PanelNode): PanelNode[] {
+  return isSplit(n) ? [n, ...nodes(n.left), ...nodes(n.right)] : [n];
+}
+
+export function cuts(n: PanelNode): CutLine[] {
+  return nodes(n).flatMap((x) => (isSplit(x) ? [x.cut] : []));
+}
+
+/** The leaf holding (x, z); points on a cut go left. */
+export function leafAt(n: PanelNode, x: number, z: number): PanelLeaf {
+  let node = n;
+  while (isSplit(node)) node = cutSide(node.cut, x, z) >= 0 ? node.left : node.right;
+  return node;
+}
+
+export function hasPanels(doc: RoomDoc): boolean {
+  return isSplit(doc.floor) || isSplit(doc.ceiling) || !!doc.floor.plane || !!doc.ceiling.plane;
+}
+
+export function panelY(leaf: PanelLeaf, defaultY: number, x: number, z: number): number {
+  return leaf.plane ? planeAt(leaf.plane, x, z) : defaultY;
+}
+
+export function floorY(doc: RoomDoc, x: number, z: number): number {
+  return panelY(leafAt(doc.floor, x, z), 0, x, z);
+}
+
+export function ceilingY(doc: RoomDoc, x: number, z: number): number {
+  return panelY(leafAt(doc.ceiling, x, z), doc.height, x, z);
+}
+
+/** Is (x, z) on the plan: inside the outer loop and outside every column? */
+export function onPlan(doc: RoomDoc, x: number, z: number): boolean {
+  const p = { x, z };
+  return pointInPolygon(p, doc.vertices) && !doc.holes.some((h) => pointInPolygon(p, h.vertices));
+}
+
+/** Inside the plan and strictly between the floor and the ceiling. */
+export function containsPoint(doc: RoomDoc, p: Vec3): boolean {
+  return onPlan(doc, p.x, p.z) && p.y > floorY(doc, p.x, p.z) && p.y < ceilingY(doc, p.x, p.z);
+}
+
+/** Which tree (floor or ceiling) holds a node id, or null. */
+export function panelTreeOf(doc: RoomDoc, id: string): 'floor' | 'ceiling' | null {
+  if (nodes(doc.floor).some((n) => n.id === id)) return 'floor';
+  if (nodes(doc.ceiling).some((n) => n.id === id)) return 'ceiling';
+  return null;
+}
+
+// ── regions ──────────────────────────────────────────────────────────────────────────────────────
+
+export type Ring = P2[];
+
+/** Sutherland–Hodgman clip of one ring to one side of a line. Keeps the ring's orientation. */
+export function clipRing(ring: readonly P2[], c: CutLine, keepLeft: boolean): Ring {
+  const out: Ring = [];
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const p = ring[i];
+    const q = ring[(i + 1) % n];
+    let sp = cutSide(c, p.x, p.z);
+    let sq = cutSide(c, q.x, q.z);
+    if (!keepLeft) {
+      sp = -sp;
+      sq = -sq;
+    }
+    const pin = sp >= 0;
+    const qin = sq >= 0;
+    if (pin) out.push(p);
+    if (pin !== qin) {
+      const t = sp / (sp - sq);
+      out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
+    }
+  }
+  return out;
+}
+
+export function ringArea(r: readonly P2[]): number {
+  let s = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i];
+    const b = r[(i + 1) % r.length];
+    s += a.x * b.z - b.x * a.z;
+  }
+  return s / 2;
+}
+
+/** The plan rings (outer loop, then columns). */
+export function planRings(doc: RoomDoc): Ring[] {
+  return allLoops(doc).map((l) => l.vertices.map((v) => ({ x: v.x, z: v.z })));
+}
+
+/** Each leaf with its plan rings (outer first, then columns), clipped by the cuts on its path. */
+export function regions(node: PanelNode, rings: readonly Ring[]): { leaf: PanelLeaf; rings: Ring[] }[] {
+  if (!isSplit(node)) return [{ leaf: node, rings: [...rings] }];
+  const left = rings.map((r) => clipRing(r, node.cut, true)).filter((r) => r.length >= 3);
+  const right = rings.map((r) => clipRing(r, node.cut, false)).filter((r) => r.length >= 3);
+  return [...regions(node.left, left), ...regions(node.right, right)];
+}
+
+/** Plan area of a region (outer ring positive, holes negative). */
+export function regionArea(rings: readonly Ring[]): number {
+  if (!rings.length) return 0;
+  const sign = ringArea(rings[0]) >= 0 ? 1 : -1;
+  return Math.max(0, rings.reduce((s, r) => s + ringArea(r) * sign, 0));
+}
+
+/** The region of one leaf, or null when the id is not a leaf of either tree. */
+export function leafRegion(doc: RoomDoc, leafId: string): { leaf: PanelLeaf; rings: Ring[]; ceiling: boolean } | null {
+  for (const [root, ceiling] of [
+    [doc.floor, false],
+    [doc.ceiling, true],
+  ] as const) {
+    const r = regions(root, planRings(doc)).find((x) => x.leaf.id === leafId);
+    if (r) return { ...r, ceiling };
+  }
+  return null;
+}
+
+// ── 3D helpers ───────────────────────────────────────────────────────────────────────────────────
+
+const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+const scale = (a: Vec3, s: number): Vec3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+const dot3 = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
+const cross3 = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const len3 = (a: Vec3): number => Math.sqrt(dot3(a, a));
+
+export function polygonArea3(p: readonly Vec3[]): number {
+  let s: Vec3 = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < p.length; i++) s = add(s, cross3(p[i], p[(i + 1) % p.length]));
+  return len3(s) / 2;
+}
+
+/** Removes repeated points and points in the middle of a straight run. */
+export function simplify3(points: readonly Vec3[], eps = 1e-9): Vec3[] {
+  const list: Vec3[] = [];
+  for (const p of points) if (!list.length || len3(sub(p, list[list.length - 1])) > eps) list.push(p);
+  while (list.length > 1 && len3(sub(list[0], list[list.length - 1])) <= eps) list.pop();
+  let changed = true;
+  while (changed && list.length > 3) {
+    changed = false;
+    for (let i = 0; i < list.length && list.length > 3; i++) {
+      const prev = list[(i - 1 + list.length) % list.length];
+      const next = list[(i + 1) % list.length];
+      const d1 = sub(list[i], prev);
+      const d2 = sub(next, list[i]);
+      if (len3(cross3(d1, d2)) <= eps * Math.max(1, len3(d1) * len3(d2)) && dot3(d1, d2) > 0) {
+        list.splice(i, 1);
+        changed = true;
+        i--;
+      }
+    }
+  }
+  return list;
+}
+
+function axes(n: Vec3): [keyof Vec3, keyof Vec3] {
+  const ax = Math.abs(n.x);
+  const ay = Math.abs(n.y);
+  const az = Math.abs(n.z);
+  if (ay >= ax && ay >= az) return ['x', 'z'];
+  if (ax >= az) return ['z', 'y'];
+  return ['x', 'y'];
+}
+
+function segDistance3(a: Vec3, b: Vec3, p: Vec3): number {
+  const ab = sub(b, a);
+  const l2 = dot3(ab, ab);
+  const t = l2 > 0 ? Math.min(1, Math.max(0, dot3(sub(p, a), ab) / l2)) : 0;
+  return len3(sub(add(a, scale(ab, t)), p));
+}
+
+function edgesDistance(s: { polygon: readonly Vec3[]; holes: readonly (readonly Vec3[])[] }, p: Vec3): number {
+  let best = Infinity;
+  for (const ring of [s.polygon, ...s.holes]) {
+    for (let i = 0; i < ring.length; i++) best = Math.min(best, segDistance3(ring[i], ring[(i + 1) % ring.length], p));
+  }
+  return best;
+}
+
+/** Point (on the plane) inside the polygon, outside its holes; even–odd in the dominant-axis projection. */
+export function polygonContains3(
+  s: { polygon: readonly Vec3[]; holes: readonly (readonly Vec3[])[]; normal: Vec3 },
+  p: Vec3,
+): boolean {
+  const [u, v] = axes(s.normal);
+  let inside = false;
+  for (const ring of [s.polygon, ...s.holes]) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const ax = ring[i][u];
+      const az = ring[i][v];
+      const bx = ring[j][u];
+      const bz = ring[j][v];
+      if (az > p[v] !== bz > p[v] && p[u] < ax + ((p[v] - az) * (bx - ax)) / (bz - az)) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Distance from any point to a surface (as a flat area). */
+export function surfaceDistance(s: ShapeSurface, p: Vec3): number {
+  const h = dot3(sub(p, s.polygon[0]), s.normal);
+  const onPlane = sub(p, scale(s.normal, h));
+  return polygonContains3(s, onPlane) ? Math.abs(h) : edgesDistance(s, p);
+}
+
+// ── the shape ────────────────────────────────────────────────────────────────────────────────────
+
+function crossParam(ax: number, az: number, bx: number, bz: number, c: CutLine): number | null {
+  const sa = cutSide(c, ax, az);
+  const sb = cutSide(c, bx, bz);
+  if (Math.abs(sa - sb) < TINY) return null;
+  return sa / (sa - sb);
+}
+
+function lineCross(c: CutLine, other: CutLine): number | null {
+  const s0 = cutSide(other, c.ax, c.az);
+  const s1 = cutSide(other, c.bx, c.bz);
+  if (Math.abs(s0 - s1) < TINY) return null;
+  return s0 / (s0 - s1);
+}
+
+function param(c: CutLine, x: number, z: number): number {
+  const dx = c.bx - c.ax;
+  const dz = c.bz - c.az;
+  return ((x - c.ax) * dx + (z - c.az) * dz) / (dx * dx + dz * dz);
+}
+
+/** A wall a → b as a vertical polygon: bottom edge along the floor, top edge back along the ceiling. */
+export function wallPolygon(doc: RoomDoc, a: P2, b: P2, allCuts: readonly CutLine[] = [...cuts(doc.floor), ...cuts(doc.ceiling)]): Vec3[] {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const length = Math.hypot(dx, dz);
+  if (length < TINY) return [];
+  const nx = -dz / length;
+  const nz = dx / length;
+  const ts = [0, 1];
+  for (const c of allCuts) {
+    const t = crossParam(a.x, a.z, b.x, b.z, c);
+    if (t !== null && t > TINY && t < 1 - TINY) ts.push(t);
+  }
+  ts.sort((p, q) => p - q);
+  const bottom: Vec3[] = [];
+  const top: Vec3[] = [];
+  for (let i = 0; i + 1 < ts.length; i++) {
+    const t0 = ts[i];
+    const t1 = ts[i + 1];
+    if (t1 - t0 < TINY) continue;
+    const tm = (t0 + t1) / 2;
+    const mx = a.x + dx * tm + nx * PROBE;
+    const mz = a.z + dz * tm + nz * PROBE;
+    const floor = leafAt(doc.floor, mx, mz);
+    const ceiling = leafAt(doc.ceiling, mx, mz);
+    for (const t of [t0, t1]) {
+      const x = a.x + dx * t;
+      const z = a.z + dz * t;
+      bottom.push({ x, y: panelY(floor, 0, x, z), z });
+      top.push({ x, y: panelY(ceiling, doc.height, x, z), z });
+    }
+  }
+  return simplify3([...bottom, ...top.reverse()]);
+}
+
+function panelSurface(leaf: PanelLeaf, rings: Ring[], defaultY: number, ceiling: boolean): { surface: ShapeSurface | null; integral: number } {
+  if (!rings.length) return { surface: null, integral: 0 };
+  const sign = ringArea(rings[0]) >= 0 ? 1 : -1;
+  let area = 0;
+  let integral = 0;
+  for (const r of rings) {
+    const raw = ringArea(r);
+    const a = raw * sign;
+    if (Math.abs(a) < TINY) continue;
+    let cx = 0;
+    let cz = 0;
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i];
+      const q = r[(i + 1) % r.length];
+      const k = p.x * q.z - q.x * p.z;
+      cx += (p.x + q.x) * k;
+      cz += (p.z + q.z) * k;
+    }
+    area += a;
+    integral += a * panelY(leaf, defaultY, cx / (6 * raw), cz / (6 * raw));
+  }
+  if (area < TINY) return { surface: null, integral: 0 };
+  const { gx, gz } = leaf.plane ? planeGradient(leaf.plane) : { gx: 0, gz: 0 };
+  const n = Math.sqrt(1 + gx * gx + gz * gz);
+  const up = { x: -gx / n, y: 1 / n, z: -gz / n };
+  const lift = (r: Ring): Vec3[] => r.map((p) => ({ x: p.x, y: panelY(leaf, defaultY, p.x, p.z), z: p.z }));
+  return {
+    surface: {
+      id: leaf.id,
+      kind: ceiling ? 'ceiling' : 'floor',
+      materialId: leaf.materialId,
+      polygon: lift(rings[0]),
+      holes: rings.slice(1).filter((r) => Math.abs(ringArea(r)) >= TINY).map(lift),
+      normal: ceiling ? scale(up, -1) : up,
+      area: area * n,
+    },
+    integral,
+  };
+}
+
+/** The cut split at every crossing with a wall and with every other cut. */
+function intervals(doc: RoomDoc, c: CutLine, allCuts: readonly CutLine[]): [number, number][] {
+  const ts: number[] = [];
+  for (const loop of allLoops(doc)) {
+    const n = loop.vertices.length;
+    for (let i = 0; i < n; i++) {
+      const a = loop.vertices[i];
+      const b = loop.vertices[(i + 1) % n];
+      const sa = cutSide(c, a.x, a.z);
+      const sb = cutSide(c, b.x, b.z);
+      if (Math.abs(sa) < TINY && Math.abs(sb) < TINY) {
+        ts.push(param(c, a.x, a.z), param(c, b.x, b.z));
+        continue;
+      }
+      if ((sa > 0 && sb > 0) || (sa < 0 && sb < 0)) continue;
+      const t = sa / (sa - sb);
+      ts.push(param(c, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t));
+    }
+  }
+  for (const other of allCuts) {
+    if (other === c) continue;
+    const t = lineCross(c, other);
+    if (t !== null) ts.push(t);
+  }
+  ts.sort((p, q) => p - q);
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < ts.length; i++) if (ts[i + 1] - ts[i] > TINY) out.push([ts[i], ts[i + 1]]);
+  return out;
+}
+
+/** Vertical faces along cuts where the two sides' planes differ (see the backend for the rules). */
+export function risers(doc: RoomDoc, root: PanelNode, ceiling: boolean): ShapeSurface[] {
+  const defaultY = ceiling ? doc.height : 0;
+  const treeCuts = cuts(root);
+  const out: ShapeSurface[] = [];
+  const used = new Map<string, number>();
+  for (const split of nodes(root)) {
+    if (!isSplit(split)) continue;
+    const c = split.cut;
+    const len = cutLength(c);
+    if (len < TINY) continue;
+    const dx = c.bx - c.ax;
+    const dz = c.bz - c.az;
+    const nx = -dz / len;
+    const nz = dx / len;
+    const leftLeaves = new Set(leaves(split.left));
+    const rightLeaves = new Set(leaves(split.right));
+
+    const pieces: { t0: number; t1: number; l: PanelLeaf; r: PanelLeaf }[] = [];
+    for (const [t0, t1] of intervals(doc, c, treeCuts)) {
+      const tm = (t0 + t1) / 2;
+      const mx = c.ax + dx * tm;
+      const mz = c.az + dz * tm;
+      const lx = mx + nx * PROBE;
+      const lz = mz + nz * PROBE;
+      const rx = mx - nx * PROBE;
+      const rz = mz - nz * PROBE;
+      if (!onPlan(doc, lx, lz) || !onPlan(doc, rx, rz)) continue;
+      const l = leafAt(root, lx, lz);
+      const r = leafAt(root, rx, rz);
+      if (!leftLeaves.has(l) || !rightLeaves.has(r)) continue;
+      pieces.push({ t0, t1, l, r });
+    }
+
+    const parts: { t0: number; t1: number; owner: PanelLeaf; other: PanelLeaf; facesLeft: boolean }[] = [];
+    for (const { t0, t1, l, r } of pieces) {
+      const d = (t: number) => {
+        const x = c.ax + dx * t;
+        const z = c.az + dz * t;
+        return panelY(l, defaultY, x, z) - panelY(r, defaultY, x, z);
+      };
+      const d0 = d(t0);
+      const d1 = d(t1);
+      const at = [t0];
+      if (d0 * d1 < 0) at.push(t0 + ((t1 - t0) * d0) / (d0 - d1));
+      at.push(t1);
+      for (let k = 0; k + 1 < at.length; k++) {
+        const a = at[k];
+        const b = at[k + 1];
+        const dm = d((a + b) / 2);
+        if (Math.abs(dm) < TINY) continue;
+        const leftHigher = dm > 0;
+        const leftOwns = ceiling ? !leftHigher : leftHigher;
+        const owner = leftOwns ? l : r;
+        const other = leftOwns ? r : l;
+        const facesLeft = ceiling ? leftHigher : !leftHigher;
+        const last = parts[parts.length - 1];
+        if (last && last.owner === owner && last.other === other && Math.abs(last.t1 - a) < TINY) last.t1 = b;
+        else parts.push({ t0: a, t1: b, owner, other, facesLeft });
+      }
+    }
+
+    for (const { t0, t1, owner, other, facesLeft } of parts) {
+      const points: Vec3[] = [];
+      for (const [t, low] of [
+        [t0, true],
+        [t1, true],
+        [t1, false],
+        [t0, false],
+      ] as const) {
+        const x = c.ax + dx * t;
+        const z = c.az + dz * t;
+        const y1 = panelY(owner, defaultY, x, z);
+        const y2 = panelY(other, defaultY, x, z);
+        points.push({ x, y: low ? Math.min(y1, y2) : Math.max(y1, y2), z });
+      }
+      const polygon = simplify3(points);
+      if (polygon.length < 3) continue;
+      const area = polygonArea3(polygon);
+      if (area < TINY) continue;
+      const key = `${owner.id}~${other.id}`;
+      const k = (used.get(key) ?? 0) + 1;
+      used.set(key, k);
+      out.push({
+        id: `${key}~${k}`,
+        kind: ceiling ? 'ceiling' : 'floor',
+        materialId: owner.materialId,
+        polygon,
+        holes: [],
+        normal: facesLeft ? { x: nx, y: 0, z: nz } : { x: -nx, y: 0, z: -nz },
+        area,
+        riserOf: owner.id,
+      });
+    }
+  }
+  return out;
+}
+
+/** Every boundary surface (walls, panels, risers) with the room's areas and volume, like the backend's RoomShape. */
+export function roomShape(doc: RoomDoc): RoomShape {
+  const allCuts = [...cuts(doc.floor), ...cuts(doc.ceiling)];
+  const surfaces: ShapeSurface[] = [];
+  for (const loop of allLoops(doc)) {
+    const n = loop.vertices.length;
+    for (let i = 0; i < n; i++) {
+      const a = loop.vertices[i];
+      const b = loop.vertices[(i + 1) % n];
+      const polygon = wallPolygon(doc, a, b, allCuts);
+      if (polygon.length < 3) continue;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      surfaces.push({
+        id: loop.walls[i].id,
+        kind: 'wall',
+        materialId: loop.walls[i].materialId,
+        polygon,
+        holes: [],
+        normal: { x: -(b.z - a.z) / len, y: 0, z: (b.x - a.x) / len },
+        area: polygonArea3(polygon),
+      });
+    }
+  }
+  const rings = planRings(doc);
+  let volume = 0;
+  for (const [root, ceiling] of [
+    [doc.floor, false],
+    [doc.ceiling, true],
+  ] as const) {
+    for (const r of regions(root, rings)) {
+      const { surface, integral } = panelSurface(r.leaf, r.rings, ceiling ? doc.height : 0, ceiling);
+      volume += ceiling ? integral : -integral;
+      if (surface) surfaces.push(surface);
+    }
+  }
+  surfaces.push(...risers(doc, doc.floor, false), ...risers(doc, doc.ceiling, true));
+  const ys = (kind: ShapeKind) => surfaces.filter((s) => s.kind === kind).flatMap((s) => s.polygon.map((p) => p.y));
+  const floorYs = ys('floor');
+  const ceilingYs = ys('ceiling');
+  return {
+    surfaces,
+    floorArea: Math.max(0, rings.reduce((s, r, i) => s + (i === 0 ? Math.abs(ringArea(r)) : -Math.abs(ringArea(r))), 0)),
+    volume,
+    minY: floorYs.length ? Math.min(...floorYs) : 0,
+    maxY: ceilingYs.length ? Math.max(...ceilingYs) : doc.height,
+  };
+}
+
+/** Distance from a point to the nearest boundary surface. */
+export function clearance(shape: RoomShape, p: Vec3): number {
+  return shape.surfaces.reduce((best, s) => Math.min(best, surfaceDistance(s, p)), Infinity);
+}
+
+/**
+ * Points where headroom (ceiling − floor) is extreme: plan corners, cut × wall and cut × cut crossings,
+ * each with the highest floor and lowest ceiling of the panels touching it.
+ */
+export function criticalPoints(doc: RoomDoc): { x: number; z: number; floor: number; ceiling: number }[] {
+  const allCuts = [...cuts(doc.floor), ...cuts(doc.ceiling)];
+  const points: P2[] = allLoops(doc).flatMap((l) => l.vertices.map((v) => ({ x: v.x, z: v.z })));
+  for (const c of allCuts) {
+    for (const loop of allLoops(doc)) {
+      const n = loop.vertices.length;
+      for (let i = 0; i < n; i++) {
+        const a = loop.vertices[i];
+        const b = loop.vertices[(i + 1) % n];
+        const t = crossParam(a.x, a.z, b.x, b.z, c);
+        if (t !== null && t >= -TINY && t <= 1 + TINY) points.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+      }
+    }
+    for (const other of allCuts) {
+      if (other === c) continue;
+      const t = lineCross(c, other);
+      if (t !== null) points.push({ x: c.ax + (c.bx - c.ax) * t, z: c.az + (c.bz - c.az) * t });
+    }
+  }
+  const r = 1e-5;
+  const out: { x: number; z: number; floor: number; ceiling: number }[] = [];
+  for (const p of points) {
+    let floor = -Infinity;
+    let ceiling = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const px = p.x + r * Math.cos((k * Math.PI) / 4 + 0.1);
+      const pz = p.z + r * Math.sin((k * Math.PI) / 4 + 0.1);
+      if (!onPlan(doc, px, pz)) continue;
+      floor = Math.max(floor, floorY(doc, px, pz));
+      ceiling = Math.min(ceiling, ceilingY(doc, px, pz));
+    }
+    if (floor > -Infinity) out.push({ x: p.x, z: p.z, floor, ceiling });
+  }
+  return out;
+}
+
+/** The largest headroom anywhere (the room height for a flat room). */
+export function maxHeadroom(doc: RoomDoc): number {
+  if (!hasPanels(doc)) return doc.height;
+  return criticalPoints(doc).reduce((m, p) => Math.max(m, p.ceiling - p.floor), 0);
+}
+
+/** True when a cell grid can only follow the room as a staircase (angled wall, tilted panel, diagonal cut). */
+export function panelsStaircased(doc: RoomDoc): boolean {
+  return (
+    [...leaves(doc.floor), ...leaves(doc.ceiling)].some((l) => !!l.plane && planeSlope(l.plane) !== 0) ||
+    [...cuts(doc.floor), ...cuts(doc.ceiling)].some((c) => Math.abs(c.ax - c.bx) > TINY && Math.abs(c.az - c.bz) > TINY)
+  );
+}
+
+/** Distance in plan from a point to the nearest wall of any loop (re-exported for convenience). */
+export function planDistanceToWalls(doc: RoomDoc, p: P2): number {
+  let best = Infinity;
+  for (const loop of allLoops(doc)) {
+    const n = loop.vertices.length;
+    for (let i = 0; i < n; i++) best = Math.min(best, pointSegmentDistance(p, { a: loop.vertices[i], b: loop.vertices[(i + 1) % n] }));
+  }
+  return best;
+}

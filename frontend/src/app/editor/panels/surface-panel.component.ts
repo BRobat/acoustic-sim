@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { EditorStore } from '../editor.store';
-import { Selection, canMergeWall, canSlice, segAngleDeg, setSurfaceMaterial, wallInfo } from '../room-model';
+import { Selection, canMergeWall, canSlice, leaves, segAngleDeg, setSurfaceMaterial, wallInfo } from '../room-model';
 import { MaterialPickerComponent } from './material-picker.component';
 
 const NOT_A_WALL = { length: null, angle: null, sliceable: false, mergePrevious: false, mergeNext: false };
@@ -21,10 +21,10 @@ export class SurfacePanelComponent {
     const doc = this.store.room();
     const sel = this.selection();
     if (sel.kind === 'floor') {
-      return { ...NOT_A_WALL, title: 'Floor', materialId: doc.floor.materialId };
+      return { ...NOT_A_WALL, title: 'Floor', materialId: leaves(doc.floor).find((l) => l.id === sel.id)?.materialId ?? '' };
     }
     if (sel.kind === 'ceiling') {
-      return { ...NOT_A_WALL, title: 'Ceiling', materialId: doc.ceiling.materialId };
+      return { ...NOT_A_WALL, title: 'Ceiling', materialId: leaves(doc.ceiling).find((l) => l.id === sel.id)?.materialId ?? '' };
     }
     const w = wallInfo(doc, sel.id);
     if (!w) return null;

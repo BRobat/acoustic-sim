@@ -44,7 +44,7 @@
     Show ceiling
   </label>
   <button class="btn mt-2 w-full" (click)="selectCeiling()">
-    Ceiling material: {{ materials.name(room().ceiling.materialId) }}
+    Ceiling material: {{ ceilingMaterial() ? materials.name(ceilingMaterial()!) : 'mixed' }}
   </button>
 </section>
 
@@ -102,7 +102,7 @@
     [value]="room().heatmap.heightM"
     [step]="0.1"
     [min]="0.1"
-    [max]="room().height"
+    [max]="heatmapMax()"
     (commit)="apply(setHeatmapHeight, $event)"
   />
 </section>

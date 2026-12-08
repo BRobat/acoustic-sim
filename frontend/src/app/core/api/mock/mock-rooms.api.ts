@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { allLoops, roomFromJson, validate } from '../../../editor/room-model';
+import { allLoops, leaves, roomFromJson, validate } from '../../../editor/room-model';
 import {
   CreateRoomRequest,
   CreateRoomResponse,
@@ -133,8 +133,10 @@ export class MockRoomsApi implements RoomsApi {
   }
 
   private version(versionNo: number, geometry: GeometryDto, createdAt: string): VersionDto {
-    const walls = allLoops(roomFromJson(geometry)).flatMap((l) => l.walls);
-    const used = new Set([geometry.floor.materialId, geometry.ceiling.materialId, ...walls.map((w) => w.materialId)]);
+    const doc = roomFromJson(geometry);
+    const walls = allLoops(doc).flatMap((l) => l.walls);
+    const panels = [...leaves(doc.floor), ...leaves(doc.ceiling)];
+    const used = new Set([...panels.map((p) => p.materialId), ...walls.map((w) => w.materialId)]);
     const materialsSnapshot: MaterialSnapshotDto[] = this.materials
       .all()
       .filter((m) => used.has(m.id))

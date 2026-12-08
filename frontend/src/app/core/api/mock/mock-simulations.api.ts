@@ -1,6 +1,6 @@
 import { Injectable, OnDestroy, inject } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
-import { RoomDoc, allWalls, floorArea, hasAngledWall, roomFromJson } from '../../../editor/room-model';
+import { RoomDoc, allWalls, floorArea, hasAngledWall, panelsStaircased, roomFromJson, roomShape } from '../../../editor/room-model';
 import {
   EstimateDto,
   JobDto,
@@ -188,7 +188,7 @@ export class MockSimulationsApi implements SimulationsApi, OnDestroy {
   private computeEstimate(doc: RoomDoc, req: SimulationRequest): EstimateDto {
     const s = { ...SIM_PRESETS[req.preset], ...req.overrides };
     const area = floorArea(doc);
-    const volume = area * doc.height;
+    const volume = roomShape(doc).volume;
     const sources = Math.max(1, doc.sources.length);
     const warnings: string[] = [];
     const lim = this.limitsEnabled;
@@ -215,7 +215,7 @@ export class MockSimulationsApi implements SimulationsApi, OnDestroy {
         steps,
         estSeconds: Math.round((cells * steps * sources) / FDTD_UPDATES_PER_S),
         validUpToHz: Math.round((s.fdtdGridMaxHz * 2) / 3),
-        approximateGeometry: hasAngledWall(doc),
+        approximateGeometry: hasAngledWall(doc) || panelsStaircased(doc),
         withinLimits,
       };
     }
