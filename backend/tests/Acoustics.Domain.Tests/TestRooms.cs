@@ -73,6 +73,14 @@ public static class TestRooms
     /// <summary>The line x = <paramref name="x"/> through a room 4 m deep: its left side is x &lt; <paramref name="x"/>.</summary>
     public static ((double, double) A, (double, double) B) AtX(double x) => ((x, 0), (x, 4));
 
+    /// <summary>Adds boxes and switches to schema version 4.</summary>
+    public static RoomGeometry WithFurniture(this RoomGeometry g, params Furniture[] boxes) =>
+        g with { SchemaVersion = 4, Furniture = [.. g.Furniture, .. boxes] };
+
+    /// <summary>A box centred at (x, z): <paramref name="w"/> along x and <paramref name="d"/> along z before the yaw.</summary>
+    public static Furniture Box(string id, double x, double z, double w = 1, double d = 0.6, double h = 0.75, double yaw = 0,
+        string material = "mat-carpet") => new(id, "Box", material, x, z, w, d, h, yaw);
+
     public static SoundSource Source(string id, double x, double y, double z) => new(
         id, "Speaker", new Vec3(x, y, z), SourcePattern.Cardioid, 45, 0,
         new SourceLevel(90, SpectrumPreset.Pink, null));

@@ -28,6 +28,7 @@ internal sealed class FdtdSimulation
 {
     private readonly float[] _p, _ux, _uy, _uz;
     private readonly int[] _lo, _hi;           // [x·nz + z]: the column's air cells are lo ≤ y < hi
+    private readonly int[] _floor;             // [x·nz + z]: the floor's cell (lo, unless a box stands there)
     // The pressure update of a column in runs of cells with the same boundary admittance: runs _runFirst[c] … _runFirst[c + 1].
     private readonly int[] _runFirst, _runY0, _runY1;
     private readonly float[] _runKeep, _runFlow;
@@ -65,15 +66,19 @@ internal sealed class FdtdSimulation
         _first = _strideX + 16; // one empty plane in front, so x−1 and z−1 always exist
         (_p, _ux, _uy, _uz) = (new float[length], new float[length], new float[length], new float[length]);
 
-        // A cell is air when its centre is inside the plan and between the floor and the ceiling above that point.
-        (_lo, _hi) = (new int[nx * nz], new int[nx * nz]);
+        // A cell is air when its centre is inside the plan and between the floor (or the top of a box standing there)
+        // and the ceiling above that point.
+        (_lo, _hi, _floor) = (new int[nx * nz], new int[nx * nz], new int[nx * nz]);
         for (int x = 0; x < nx; x++)
             for (int z = 0; z < nz; z++)
             {
                 double cx = OriginX + (x + 0.5) * grid.Dx, cz = OriginZ + (z + 0.5) * grid.Dx;
                 if (!g.IsInside(cx, cz)) continue;
-                int lo = Math.Max(0, (int)Math.Floor((g.FloorY(cx, cz) - OriginY) / grid.Dx + 0.5 + 1e-9));
+                int Cell(double y) => (int)Math.Floor((y - OriginY) / grid.Dx + 0.5 + 1e-9);
+                int floor = Math.Max(0, Cell(g.FloorY(cx, cz)));
+                int lo = Math.Max(0, Cell(g.AirFloorY(cx, cz)));
                 int hi = Math.Min(ny, (int)Math.Floor((g.CeilingY(cx, cz) - OriginY) / grid.Dx + 0.5 - 1e-9));
+                _floor[Column(x, z)] = floor;
                 if (hi > lo) (_lo[Column(x, z)], _hi[Column(x, z)]) = (lo, hi);
             }
 
@@ -163,6 +168,9 @@ internal sealed class FdtdSimulation
         x >= 0 && z >= 0 && x < Grid.Nx && z < Grid.Nz ? (_lo[Column(x, z)], _hi[Column(x, z)]) : (0, 0);
 
     public int Lo(int x, int z) => Range(x, z).Lo;
+
+    /// <summary>The floor's cell under column (x, z): below <see cref="Lo"/> where a box stands on it.</summary>
+    public int FloorCell(int x, int z) => x >= 0 && z >= 0 && x < Grid.Nx && z < Grid.Nz ? _floor[Column(x, z)] : 0;
     public int Hi(int x, int z) => Range(x, z).Hi;
 
     /// <summary>Is column (x, z) inside the room (at least one air cell)?</summary>

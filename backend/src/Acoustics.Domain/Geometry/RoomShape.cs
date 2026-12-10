@@ -25,16 +25,19 @@ public static class RoomHeights
     /// <summary>The ceiling's height at (x, z).</summary>
     public static double CeilingY(this RoomGeometry g, double x, double z) => PanelY(g.Ceiling.LeafAt(x, z), g.Height, x, z);
 
-    /// <summary>Is the 3D point inside the room: inside the plan and strictly between the floor and the ceiling?</summary>
+    /// <summary>
+    /// Is the 3D point in the air: inside the plan, strictly between the floor and the ceiling, and not inside a box?
+    /// </summary>
     public static bool ContainsPoint(this RoomGeometry g, Vec3 p) =>
-        g.IsInside(p.X, p.Z) && p.Y > g.FloorY(p.X, p.Z) && p.Y < g.CeilingY(p.X, p.Z);
+        g.IsInside(p.X, p.Z) && p.Y > g.AirFloorY(p.X, p.Z) && p.Y < g.CeilingY(p.X, p.Z);
 }
 
 /// <summary>
 /// The 3D boundary of a room: walls (vertical polygons that follow the floor and ceiling), one surface per floor and
-/// ceiling panel, and vertical risers where neighbouring panels don't meet. Built from the geometry document alone;
-/// <see cref="RoomModel"/> adds the materials. Surfaces come in this order: walls (outer loop, then columns), floor
-/// panels, ceiling panels, floor risers, ceiling risers. A plain prism room gives exactly the v2 surfaces.
+/// ceiling panel, vertical risers where neighbouring panels don't meet, and the top and sides of every box. Built
+/// from the geometry document alone; <see cref="RoomModel"/> adds the materials. Surfaces come in this order: walls
+/// (outer loop, then columns), floor panels, ceiling panels, floor risers, ceiling risers, furniture (per box: the
+/// four sides, then the top). A plain prism room gives exactly the v2 surfaces.
 /// </summary>
 public sealed class RoomShape
 {
@@ -59,7 +62,7 @@ public sealed class RoomShape
         var allCuts = floorCuts.Concat(ceilingCuts).ToList();
 
         foreach (var (a, b, wall) in g.WallSegments())
-            if (Wall(g, a, b, wall, allCuts) is { } s) surfaces.Add(s);
+            if (Wall(g, a, b, wall.Id, wall.MaterialId, SurfaceKind.Wall, allCuts, top: null) is { } s) surfaces.Add(s);
 
         var rings = g.Loops().Select(l => l.Vertices.Select(v => (v.X, v.Z)).ToList()).ToList();
         double volume = 0;
@@ -74,6 +77,13 @@ public sealed class RoomShape
 
         surfaces.AddRange(Risers(g, g.Floor, 0, ceiling: false, floorCuts));
         surfaces.AddRange(Risers(g, g.Ceiling, g.Height, ceiling: true, ceilingCuts));
+
+        foreach (var f in g.Furniture)
+        {
+            var (box, solid) = Box(g, f, floorCuts);
+            surfaces.AddRange(box);
+            volume -= solid;
+        }
 
         var panelPoints = surfaces.Where(s => s.Kind != SurfaceKind.Wall).SelectMany(s => s.Polygon).ToList();
         return new RoomShape
@@ -96,7 +106,12 @@ public sealed class RoomShape
 
     // ── walls ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private static ShapeSurface? Wall(RoomGeometry g, Vertex a, Vertex b, SurfaceRef wall, List<CutLine> cuts)
+    /// <summary>
+    /// A vertical face along a→b with the air on its left: from the floor up to the ceiling, or up to
+    /// <paramref name="top"/> when given (a box side, which then faces out of the box).
+    /// </summary>
+    private static ShapeSurface? Wall(RoomGeometry g, Vertex a, Vertex b, string id, string materialId, SurfaceKind kind,
+        List<CutLine> cuts, double? top)
     {
         double dx = b.X - a.X, dz = b.Z - a.Z;
         double length = Math.Sqrt(dx * dx + dz * dz);
@@ -109,7 +124,7 @@ public sealed class RoomShape
         ts.Sort();
 
         var bottom = new List<Vec3>();
-        var top = new List<Vec3>();
+        var upper = new List<Vec3>();
         for (int i = 0; i + 1 < ts.Count; i++)
         {
             double t0 = ts[i], t1 = ts[i + 1];
@@ -122,13 +137,52 @@ public sealed class RoomShape
             {
                 double x = a.X + dx * t, z = a.Z + dz * t;
                 bottom.Add(new Vec3(x, RoomHeights.PanelY(floor, 0, x, z), z));
-                top.Add(new Vec3(x, RoomHeights.PanelY(ceiling, g.Height, x, z), z));
+                upper.Add(new Vec3(x, top ?? RoomHeights.PanelY(ceiling, g.Height, x, z), z));
             }
         }
-        top.Reverse();
-        var polygon = Polygon3.Simplify(bottom.Concat(top));
+        upper.Reverse();
+        var polygon = Polygon3.Simplify(bottom.Concat(upper));
         if (polygon.Count < 3) return null;
-        return new ShapeSurface(wall.Id, SurfaceKind.Wall, wall.MaterialId, polygon, [], new Vec3(nx, 0, nz), Polygon3.Area(polygon));
+        double area = Polygon3.Area(polygon);
+        if (area < Tiny) return null;
+        return new ShapeSurface(id, kind, materialId, polygon, [], new Vec3(nx, 0, nz), area);
+    }
+
+    // ── furniture ────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A box's four sides (ids <c>{id}:s0</c>…<c>{id}:s3</c>, from the floor up to its top, facing out) and its top
+    /// (<c>{id}:top</c>, facing up), plus the volume it takes from the air: ∫ (top − floor) over the footprint.
+    /// </summary>
+    private static (List<ShapeSurface> Surfaces, double Volume) Box(RoomGeometry g, Furniture f, List<CutLine> floorCuts)
+    {
+        var (_, top) = g.Extent(f);
+        var ring = f.Ring();
+        var surfaces = new List<ShapeSurface>();
+        for (int i = 0; i < ring.Count; i++)
+        {
+            var (ax, az) = ring[i];
+            var (bx, bz) = ring[(i + 1) % ring.Count];
+            if (Wall(g, new Vertex("", ax, az), new Vertex("", bx, bz), $"{f.Id}:s{i}", f.MaterialId, SurfaceKind.Furniture,
+                    floorCuts, top) is { } side)
+                surfaces.Add(side);
+        }
+
+        double footprint = Math.Abs(SignedArea(ring));
+        if (footprint >= Tiny)
+            surfaces.Add(new ShapeSurface($"{f.Id}:top", SurfaceKind.Furniture, f.MaterialId,
+                ring.Select(p => new Vec3(p.X, top, p.Z)).ToArray(), [], new Vec3(0, 1, 0), footprint));
+
+        double floorIntegral = 0;
+        foreach (var (leaf, rings) in Regions(g.Floor, [ring]))
+            foreach (var r in rings)
+            {
+                double a = Math.Abs(SignedArea(r));
+                if (a < Tiny) continue;
+                var (cx, cz) = Centroid(r, SignedArea(r));
+                floorIntegral += a * RoomHeights.PanelY(leaf, 0, cx, cz);
+            }
+        return (surfaces, top * footprint - floorIntegral);
     }
 
     // ── floor and ceiling panels ─────────────────────────────────────────────────────────────────────────────
@@ -360,11 +414,12 @@ public sealed class RoomShape
     }
 
     /// <summary>
-    /// True when a cell grid can only follow the room as a staircase: an angled wall, a tilted panel, or a cut that
-    /// is not along x or z.
+    /// True when a cell grid can only follow the room as a staircase: an angled wall, a tilted panel, a cut that
+    /// is not along x or z, or a turned box.
     /// </summary>
     public static bool IsStaircased(RoomGeometry g) =>
         g.HasAngledWalls()
+        || g.Furniture.Any(f => f.IsAngled())
         || g.FloorAndCeilingPanels().Any(p => p.Plane?.IsTilted() == true)
         || Cuts(g.Floor).Concat(Cuts(g.Ceiling)).Any(c => Math.Abs(c.Ax - c.Bx) > 1e-9 && Math.Abs(c.Az - c.Bz) > 1e-9);
 

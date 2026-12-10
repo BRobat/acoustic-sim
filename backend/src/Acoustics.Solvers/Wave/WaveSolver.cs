@@ -272,8 +272,10 @@ internal sealed class SliceRecorder
                     for (int x = i * _factor; x < Math.Min((i + 1) * _factor, _grid.Nx); x++)
                         for (int z = k * _factor; z < Math.Min((k + 1) * _factor, _grid.Nz); z++)
                         {
+                            // The slice is the heatmap height above the floor; inside a box it stays 0.
                             var (lo, hi) = sim.Range(x, z);
-                            if (hi > lo) sum += sim.Pressure[sim.Index(x, Math.Min(lo + _dy, hi - 1), z)];
+                            int y = Math.Min(sim.FloorCell(x, z) + _dy, hi - 1);
+                            if (hi > lo && y >= lo) sum += sim.Pressure[sim.Index(x, y, z)];
                         }
                     _values[(f * _nz + k) * _nx + i] += (float)(sum / (_factor * _factor) * amplitude * _toPascal);
                 }

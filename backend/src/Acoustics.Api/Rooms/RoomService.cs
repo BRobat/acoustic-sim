@@ -163,7 +163,8 @@ public sealed class RoomService(
         var geometry = GeometryNormalizer.NormalizeOrientation(input);
 
         var materialIds = geometry.Loops().SelectMany(l => l.Walls).Select(w => w.MaterialId)
-            .Concat(geometry.FloorAndCeilingPanels().Select(p => p.MaterialId).OfType<string>());
+            .Concat(geometry.FloorAndCeilingPanels().Select(p => p.MaterialId).OfType<string>())
+            .Concat(geometry.Furniture.Select(f => f.MaterialId));
         var visible = await materials.GetVisibleAsync(userId, materialIds, ct);
 
         validator.ValidateOrThrow(geometry, visible);
