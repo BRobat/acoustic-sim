@@ -117,7 +117,7 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
                 double x = grid.X(i), z = grid.Z(k);
                 if (!g.IsInside(x, z)) continue;
                 double cy = g.FloorY(x, z) + y;
-                if (cy >= g.CeilingY(x, z)) continue;
+                if (!g.ContainsPoint(new Vec3(x, cy, z))) continue;
                 int cell = k * nx + i;
                 mask[cell] = 1;
 
@@ -233,7 +233,10 @@ public sealed class FakeSolver(SimulationMethod method, TimeSpan duration) : ISo
         var inside = new bool[nx * nz];
         for (int k = 0; k < nz; k++)
             for (int i = 0; i < nx; i++)
-                inside[k * nx + i] = g.IsInside(ox + i * spacing, oz + k * spacing);
+            {
+                double px = ox + i * spacing, pz = oz + k * spacing;
+                inside[k * nx + i] = g.IsInside(px, pz) && g.ContainsPoint(new Vec3(px, g.FloorY(px, pz) + y, pz));
+            }
 
         var values = new short[frames * nx * nz];
         var scale = new float[frames];

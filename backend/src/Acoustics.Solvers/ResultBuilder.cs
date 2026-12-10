@@ -24,7 +24,8 @@ internal static class ResultBuilder
 
     /// <summary>
     /// Heatmap cells inside the room (not inside a column): index in the full grid, and position. Each cell is
-    /// <paramref name="height"/> above the floor under it; cells where that is not below the ceiling are left out.
+    /// <paramref name="height"/> above the floor under it; cells where that is not below the ceiling, or is inside a
+    /// box, are left out.
     /// </summary>
     public static List<(int Cell, Vec3 Position)> CellsInside(RoomGeometry g, HeatmapGrid grid, double height)
     {
@@ -35,7 +36,7 @@ internal static class ResultBuilder
                 double x = grid.X(i), z = grid.Z(k);
                 if (!g.IsInside(x, z)) continue;
                 double y = g.FloorY(x, z) + height;
-                if (y < g.CeilingY(x, z)) cells.Add((k * grid.Nx + i, new Vec3(x, y, z)));
+                if (g.ContainsPoint(new Vec3(x, y, z))) cells.Add((k * grid.Nx + i, new Vec3(x, y, z)));
             }
         return cells;
     }

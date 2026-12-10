@@ -136,7 +136,7 @@ export class MockRoomsApi implements RoomsApi {
     const doc = roomFromJson(geometry);
     const walls = allLoops(doc).flatMap((l) => l.walls);
     const panels = [...leaves(doc.floor), ...leaves(doc.ceiling)];
-    const used = new Set([...panels.map((p) => p.materialId), ...walls.map((w) => w.materialId)]);
+    const used = new Set([...panels.map((p) => p.materialId), ...walls.map((w) => w.materialId), ...doc.furniture.map((f) => f.materialId)]);
     const materialsSnapshot: MaterialSnapshotDto[] = this.materials
       .all()
       .filter((m) => used.has(m.id))

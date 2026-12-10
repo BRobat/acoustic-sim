@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { EditorMode, EditorStore } from '../editor/editor.store';
+import { EditorMode, EditorStore, PlacementKind } from '../editor/editor.store';
 import { Issue, SelectionKind, hasWall } from '../editor/room-model';
 import { MAX_ROOM_NAME, RoomSessionService } from '../editor/room-session.service';
 import { UserMenuComponent } from './user-menu.component';
@@ -43,7 +43,7 @@ export class TopBarComponent {
     select.value = String(this.store.versionNo());
   }
 
-  protected togglePlacement(kind: 'source' | 'receiver'): void {
+  protected togglePlacement(kind: PlacementKind): void {
     this.store.placement.update((p) => (p === kind ? null : kind));
   }
 
@@ -57,6 +57,8 @@ export class TopBarComponent {
           ? 'source'
           : doc.receivers.some((r) => r.id === id)
             ? 'receiver'
+            : doc.furniture.some((f) => f.id === id)
+              ? 'furniture'
             : doc.floor.id === id
               ? 'floor'
               : doc.ceiling.id === id

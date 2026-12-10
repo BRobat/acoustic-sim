@@ -27,6 +27,10 @@ public sealed class RoomValidator(RoomValidationOptions options)
     public const double MaxTiltDeg = 60;
     public const int MaxPanelsPerTree = 64;
 
+    /// <summary>Furniture: the smallest box side and the most boxes per room.</summary>
+    public const double MinFurnitureSize = 0.05;
+    public const int MaxFurniture = 200;
+
     public IReadOnlyList<ValidationError> Validate(RoomGeometry g, IReadOnlyDictionary<string, MaterialProps> visibleMaterials)
     {
         var errors = new List<ValidationError>();
@@ -38,15 +42,20 @@ public sealed class RoomValidator(RoomValidationOptions options)
             errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Columns (holes) need schema version 2"));
         else if (g.SchemaVersion < 3 && g.HasPanels())
             errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Floor and ceiling panels need schema version 3"));
+        else if (g.SchemaVersion < 4 && g.Furniture.Count > 0)
+            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Furniture needs schema version 4"));
 
         CheckDuplicateIds(g, errors);
         CheckPolygon(g, errors);
         bool panelsOk = CheckPanels(g, g.Floor, "floor", errors) & CheckPanels(g, g.Ceiling, "ceiling", errors);
         CheckHeightAndSize(g, errors);
+        bool furnitureOk = CheckFurnitureShape(g, errors);
 
-        // Headroom needs sound loops and panel trees.
+        // Headroom and furniture placement need sound loops and panel trees.
         if (panelsOk && !errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
             CheckHeadroom(g, errors);
+        if (panelsOk && furnitureOk && !errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
+            CheckFurniturePlacement(g, errors);
 
         if (g.Panels.Count > 0) // G9
             errors.Add(new(ErrorCodes.PanelsNotSupported, "Free-standing panels are not supported yet",
@@ -75,6 +84,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
     {
         var ids = g.Loops().SelectMany(l => l.Vertices.Select(v => v.Id).Concat(l.Walls.Select(w => w.Id)))
             .Concat(g.Floor.Nodes().Select(n => n.Id)).Concat(g.Ceiling.Nodes().Select(n => n.Id))
+            .Concat(g.Furniture.Select(f => f.Id))
             .Concat(g.Sources.Select(s => s.Id))
             .Concat(g.Receivers.Select(r => r.Id));
 
@@ -297,6 +307,62 @@ public sealed class RoomValidator(RoomValidationOptions options)
             errors.Add(new(ErrorCodes.HeightOutOfRange, $"From the lowest floor to the highest ceiling the room is {extent:0.#} m; at most {MaxHeight} m"));
     }
 
+    /// <summary>Each box on its own: finite position, sides of at least <see cref="MinFurnitureSize"/>, a material.</summary>
+    private static bool CheckFurnitureShape(RoomGeometry g, List<ValidationError> errors)
+    {
+        bool ok = true;
+        if (g.Furniture.Count > MaxFurniture)
+        {
+            errors.Add(new(ErrorCodes.InvalidFurniture, $"The room has {g.Furniture.Count} boxes (at most {MaxFurniture})"));
+            ok = false;
+        }
+        foreach (var f in g.Furniture)
+        {
+            string? problem =
+                !double.IsFinite(f.X + f.Z + f.YawDeg) ? $"Box {f.Id} needs a finite position and rotation" :
+                !(f.Elevation >= 0 && f.Elevation <= MaxHeight) ? $"Box {f.Id} must be between 0 and {MaxHeight} m above the floor" :
+                !(f.Width >= MinFurnitureSize - Eps && f.Depth >= MinFurnitureSize - Eps && f.Height >= MinFurnitureSize - Eps)
+                    ? $"Box {f.Id} must be at least {MinFurnitureSize} m in every direction" :
+                !(f.Width <= MaxHeight && f.Depth <= MaxHeight && f.Height <= MaxHeight)
+                    ? $"Box {f.Id} must be at most {MaxHeight} m in every direction" :
+                string.IsNullOrEmpty(f.MaterialId) ? $"Box {f.Id} has no material" :
+                null;
+            if (problem is null) continue;
+            errors.Add(new(ErrorCodes.InvalidFurniture, problem, f.Id));
+            ok = false;
+        }
+        return ok;
+    }
+
+    /// <summary>
+    /// Every box stands inside the room (no wall or column runs through it; touching a wall is fine), takes up no
+    /// space another box takes (touching is fine, so boxes may rest on each other) and stays below the ceiling.
+    /// </summary>
+    private static void CheckFurniturePlacement(RoomGeometry g, List<ValidationError> errors)
+    {
+        var boxes = g.Furniture;
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            var f = boxes[i];
+            var crossed = g.WallSegments().Where(w => FurnitureLayout.SegmentEnters(f, w.A.X, w.A.Z, w.B.X, w.B.Z)).Select(w => w.Wall.Id).ToList();
+            if (crossed.Count > 0 || !g.IsInside(f.X, f.Z))
+            {
+                errors.Add(new(ErrorCodes.FurnitureOutside, $"Box {f.Id} must stand inside the room, clear of walls and columns",
+                    [f.Id, .. crossed]));
+                continue;
+            }
+
+            for (int j = i + 1; j < boxes.Count; j++)
+                if (g.Collide(f, boxes[j]))
+                    errors.Add(new(ErrorCodes.FurnitureOverlap, $"Boxes {f.Id} and {boxes[j].Id} overlap", f.Id, boxes[j].Id));
+
+            double top = g.Extent(f).Top, ceiling = g.CeilingOver(f);
+            if (top > ceiling - Eps)
+                errors.Add(new(ErrorCodes.FurnitureCeiling,
+                    $"Box {f.Id} reaches {top:0.##} m but the ceiling above it is at {ceiling:0.##} m", f.Id));
+        }
+    }
+
     private void CheckHeightAndSize(RoomGeometry g, List<ValidationError> errors)
     {
         if (!(g.Height >= MinHeight && g.Height <= MaxHeight)) // G7
@@ -318,15 +384,17 @@ public sealed class RoomValidator(RoomValidationOptions options)
         RoomShape? shape = null;
         foreach (var (id, kind, p) in points)
         {
-            // Inside a column, under the floor or above the ceiling counts as outside the room.
+            // Inside a column, inside a box, under the floor or above the ceiling counts as outside the room.
             if (!g.ContainsPoint(p))
             {
-                errors.Add(new(ErrorCodes.OutsideRoom, $"{kind} {id} is outside the room", id));
+                string where = g.IsInside(p.X, p.Z) && g.BoxContaining(p) is { } box && p.Y > g.FloorY(p.X, p.Z)
+                    && p.Y < g.CeilingY(p.X, p.Z) ? $"inside box {box.Id}" : "outside the room";
+                errors.Add(new(ErrorCodes.OutsideRoom, $"{kind} {id} is {where}", id));
                 continue;
             }
 
-            // Flat rooms keep the exact v2 rule; with panels every surface (slopes, risers) counts.
-            double clearance = g.HasPanels()
+            // Flat empty rooms keep the exact v2 rule; with panels or furniture every surface counts.
+            double clearance = g.HasPanels() || g.Furniture.Count > 0
                 ? (shape ??= RoomShape.Build(g)).Clearance(p)
                 : Math.Min(Math.Min(p.Y, g.Height - p.Y), g.DistanceToWalls(p.X, p.Z));
 
@@ -356,6 +424,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
     {
         var surfacesByMaterial = g.Loops().SelectMany(l => l.Walls)
             .Concat(g.FloorAndCeilingPanels().Where(p => !string.IsNullOrEmpty(p.MaterialId)).Select(p => new SurfaceRef(p.Id, p.MaterialId!)))
+            .Concat(g.Furniture.Where(f => !string.IsNullOrEmpty(f.MaterialId)).Select(f => new SurfaceRef(f.Id, f.MaterialId)))
             .GroupBy(s => s.MaterialId);
 
         foreach (var group in surfacesByMaterial)

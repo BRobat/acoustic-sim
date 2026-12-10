@@ -15,6 +15,7 @@ namespace Acoustics.Domain.Geometry;
 /// The floor plan is the outer loop (<see cref="Vertices"/>/<see cref="Walls"/>, counter-clockwise) plus any number of
 /// <see cref="Holes"/> (columns: clockwise loops inside it). Holes need schema version 2; a v1 document has none.
 /// </para>
+/// <para><see cref="Furniture"/> are solid boxes standing on the floor; they need schema version 4.</para>
 /// </summary>
 public sealed record RoomGeometry(
     int SchemaVersion,
@@ -29,14 +30,21 @@ public sealed record RoomGeometry(
     IReadOnlyList<Receiver> Receivers,
     EnvironmentSettings Environment,
     HeatmapSettings Heatmap,
-    IReadOnlyList<WallLoop>? Holes = null)
+    IReadOnlyList<WallLoop>? Holes = null,
+    IReadOnlyList<Furniture>? Furniture = null)
 {
-    /// <summary>The newest schema version. Version 1 (no holes) and 2 (holes, flat floor and ceiling) are still accepted.</summary>
-    public const int CurrentSchemaVersion = 3;
+    /// <summary>
+    /// The newest schema version. Version 1 (no holes), 2 (holes, flat floor and ceiling) and 3 (floor and ceiling
+    /// panels, no furniture) are still accepted.
+    /// </summary>
+    public const int CurrentSchemaVersion = 4;
     public const int MinSchemaVersion = 1;
 
     /// <summary>The columns. A missing <c>holes</c> key (every v1 document) reads as an empty list.</summary>
     public IReadOnlyList<WallLoop> Holes { get; init; } = Holes ?? [];
+
+    /// <summary>The boxes standing in the room (schema version 4). A missing <c>furniture</c> key reads as an empty list.</summary>
+    public IReadOnlyList<Furniture> Furniture { get; init; } = Furniture ?? [];
 
     /// <summary>The outer loop as a <see cref="WallLoop"/>. A method, not a property, so it is not serialized.</summary>
     public WallLoop Outline() => new(Vertices, Walls);

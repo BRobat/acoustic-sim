@@ -66,6 +66,36 @@ public sealed class RoomTests(ApiFactory factory)
         Assert.Contains(version["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == foam);
     }
 
+    // ── Furniture (schema version 4) ──
+
+    [Fact]
+    public async Task A_room_with_furniture_round_trips_as_version_4()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var foam = (await (await client.PostAsJsonAsync("/api/materials", TestData.Material())).ExpectAsync(HttpStatusCode.Created))!["id"]!.GetValue<string>();
+        var id = await CreateRoomAsync(client, geometry: TestData.FurnitureGeometry(boxMaterial: foam));
+
+        var saved = (await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK))!["geometry"]!;
+
+        Assert.Equal(4, saved["schemaVersion"]!.GetValue<int>());
+        var expected = TestData.FurnitureGeometry(boxMaterial: foam);
+        Assert.True(JsonNode.DeepEquals(expected["furniture"], saved["furniture"]), saved["furniture"]!.ToJsonString());
+
+        var version = (await (await client.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.OK))!;
+        Assert.Contains(version["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == foam);
+    }
+
+    [Fact]
+    public async Task A_box_through_a_wall_returns_422()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var body = new JsonObject { ["name"] = "Bad", ["geometry"] = TestData.FurnitureGeometry(x: 5.8) };
+
+        var problem = await (await client.PostAsJsonAsync("/api/rooms", body)).ExpectAsync(HttpStatusCode.UnprocessableEntity);
+
+        Assert.Contains(problem!["errors"]!.AsArray(), e => e!["code"]!.GetValue<string>() == "geometry.furniture_outside");
+    }
+
     [Fact]
     public async Task A_panel_ceiling_too_low_returns_422_headroom()
     {

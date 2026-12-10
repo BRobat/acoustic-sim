@@ -20,7 +20,12 @@ export interface EditorPort {
   endGesture(doc?: RoomDoc): void;
   cancelGesture(): void;
   select(sel: Selection | null): void;
-  placeObject(kind: PlacementKind, x: number, z: number): void;
+  /** `standOn`: the top of the box under the pointer, if any (things placed there stand on it). */
+  placeObject(kind: PlacementKind, x: number, z: number, standOn?: number): void;
+  /** Shift+click on a box while boxes are selected: add it to the group or take it out. */
+  toggleFurniture(id: string): void;
+  /** Where the pointer is over the floor or a box top (for pasting there), or null when it left the view. */
+  setPasteTarget(target: { x: number; z: number; standOn?: number } | null): void;
   splitSelectedWallAt(p: P2): void;
   splitSelectedPanelAt(p: P2): void;
   setSliceLinks(links: SliceLinks): void;

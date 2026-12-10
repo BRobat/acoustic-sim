@@ -1,6 +1,6 @@
 import { Camera, Intersection, Object3D, Raycaster, Vector2 } from 'three';
 
-export type PickKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner';
+export type PickKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner' | 'furniture';
 
 export interface PickHit {
   id: string;

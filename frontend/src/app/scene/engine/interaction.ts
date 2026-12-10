@@ -20,6 +20,10 @@ import {
   setPanelHeight,
   setPanelTilt,
   moveCorner,
+  moveFurnitureGroup,
+  furnitureExtent,
+  selectedIds,
+  standingY,
   moveObject,
   moveWall,
   snap,
@@ -92,6 +96,22 @@ interface SeamDrag {
   moved: boolean;
 }
 
+/** Dragging the selected boxes (all of a group) across the floor, or (Alt) up and down. */
+interface FurnitureDrag {
+  kind: 'furniture';
+  pointerId: number;
+  /** The box under the pointer: its centre snaps to the grid, the others keep their offsets. */
+  id: string;
+  ids: readonly string[];
+  /** The document the current move is measured from (the drag start, or where Alt was last pressed or released). */
+  original: RoomDoc;
+  alt: boolean;
+  plane: Plane;
+  /** Plan: box centre minus the plane hit, so the box doesn't jump to the pointer. Alt: the hit where it started. */
+  offset: Vector3;
+  moved: boolean;
+}
+
 interface PendingClick {
   kind: 'click';
   x: number;
@@ -99,7 +119,7 @@ interface PendingClick {
   hit: PickHit | null;
 }
 
-type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PanelDrag | SeamDrag | PendingClick;
+type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PanelDrag | SeamDrag | FurnitureDrag | PendingClick;
 
 const MAX_DRAG_TILT_DEG = 60;
 
@@ -137,7 +157,7 @@ export class SceneInteraction {
 
   get dragging(): boolean {
     const k = this.state.kind;
-    return k === 'wall' || k === 'object' || k === 'corner' || k === 'panel' || k === 'seam';
+    return k === 'wall' || k === 'object' || k === 'corner' || k === 'panel' || k === 'seam' || k === 'furniture';
   }
 
   /** Esc during a drag: put everything back. */
@@ -178,10 +198,10 @@ export class SceneInteraction {
     const editable = !this.editor.readOnly();
     const placement = this.editor.placement();
     if (placement && editable) {
-      const p = this.floorPoint(e);
+      const p = this.standPoint(e);
       if (p) {
         const step = this.editor.room().snapStep;
-        this.editor.placeObject(placement, snap(p.x, step), snap(p.z, step));
+        this.editor.placeObject(placement, snap(p.x, step), snap(p.z, step), p.standOn);
       }
       e.stopImmediatePropagation();
       return;
@@ -212,6 +232,9 @@ export class SceneInteraction {
       this.startWallDrag(e, hit);
     } else if (hit && sel && hit.id === sel.id && (hit.kind === 'source' || hit.kind === 'receiver')) {
       this.startObjectDrag(e, hit.id);
+    } else if (hit?.kind === 'furniture' && sel?.kind === 'furniture' && selectedIds(sel).includes(hit.id) && !e.shiftKey) {
+      // Dragging any box of the selection moves the whole group.
+      this.startFurnitureDrag(e, hit.id, selectedIds(sel), e.altKey);
     } else {
       this.state = { kind: 'click', x: e.clientX, y: e.clientY, hit };
       return;
@@ -238,11 +261,20 @@ export class SceneInteraction {
     };
   }
 
-  /** Where the pointer meets the floor panels (or the plane y = 0 when it misses them). */
-  private floorPoint(e: PointerEvent): Vector3 | null {
+  /**
+   * Where the pointer meets the floor panels or a box (or the plane y = 0 when it misses them all). `standOn` is
+   * the height of the box top under that point, when there is one, so things placed there stand on it.
+   */
+  private standPoint(e: PointerEvent): { x: number; z: number; standOn?: number } | null {
     this.picker.setFromEvent(e, this.canvas, this.scene.camera);
-    const hit = this.picker.raycaster.intersectObjects(this.scene.roomLayer.floorMeshes(), false)[0];
-    return hit ? hit.point.clone() : this.rayPlane(e, new Plane(UP, 0));
+    const targets = [...this.scene.roomLayer.floorMeshes(), ...this.scene.roomLayer.furnitureGroups()];
+    const hit = this.picker.raycaster.intersectObjects(targets, true)[0];
+    const p = hit ? hit.point.clone() : this.rayPlane(e, new Plane(UP, 0));
+    if (!p) return null;
+    const doc = this.editor.room();
+    // The highest surface at or just below the hit: the box top it landed on, or the floor.
+    const y = standingY(doc, p.x, p.z, p.y + 1e-3);
+    return y > floorY(doc, p.x, p.z) + 1e-6 ? { x: p.x, z: p.z, standOn: y } : { x: p.x, z: p.z };
   }
 
   /** A vertical plane through `p` facing the camera, for dragging things up and down. */
@@ -364,6 +396,51 @@ export class SceneInteraction {
     this.editor.preview(next);
   }
 
+  private startFurnitureDrag(e: PointerEvent, id: string, ids: readonly string[], alt: boolean): void {
+    const doc = this.editor.room();
+    const drag = this.furniturePlane(e, doc, id, alt);
+    if (!drag) return;
+    this.editor.beginGesture();
+    this.state = { kind: 'furniture', pointerId: e.pointerId, id, ids, original: doc, alt, moved: false, ...drag };
+  }
+
+  /** The plane a box drag runs in: its base (plan moves) or a vertical one through it facing the camera (Alt). */
+  private furniturePlane(e: PointerEvent, doc: RoomDoc, id: string, alt: boolean): { plane: Plane; offset: Vector3 } | null {
+    const box = doc.furniture.find((f) => f.id === id);
+    if (!box) return null;
+    const { base, bottom } = furnitureExtent(doc, box);
+    const plane = alt ? this.verticalPlane(new Vector3(box.x, bottom, box.z)) : new Plane(UP, -base);
+    const hit = this.rayPlane(e, plane);
+    if (!hit) return null;
+    return { plane, offset: alt ? hit.clone() : new Vector3(box.x - hit.x, 0, box.z - hit.z) };
+  }
+
+  private moveFurnitureDrag(e: PointerEvent, s: FurnitureDrag): void {
+    if (e.altKey !== s.alt) {
+      // Switching between plan and height moves: carry on from where the boxes are now.
+      const now = this.editor.room();
+      const drag = this.furniturePlane(e, now, s.id, e.altKey);
+      if (!drag) return;
+      Object.assign(s, { alt: e.altKey, original: now }, drag);
+    }
+    const p = this.rayPlane(e, s.plane);
+    if (!p) return;
+    const step = s.original.snapStep;
+    const box = s.original.furniture.find((f) => f.id === s.id);
+    if (!box) return;
+    let next: RoomDoc | ReturnType<typeof moveFurnitureGroup>;
+    if (s.alt) {
+      // Up and down: whole snap steps, never below the floor.
+      next = moveFurnitureGroup(s.original, s.ids, 0, 0, snap(p.y - s.offset.y, step));
+    } else {
+      const target = p.add(s.offset);
+      next = moveFurnitureGroup(s.original, s.ids, snap(target.x, step) - box.x, snap(target.z, step) - box.z);
+    }
+    if (isRejection(next)) return;
+    if (next !== s.original) s.moved = true;
+    this.editor.preview(next);
+  }
+
   private objectPosition(doc: RoomDoc, id: string): Vec3 | null {
     return (doc.sources.find((s) => s.id === id) ?? doc.receivers.find((r) => r.id === id))?.position ?? null;
   }
@@ -404,6 +481,7 @@ export class SceneInteraction {
     if (s.kind === 'corner') return this.moveCornerDrag(e, s);
     if (s.kind === 'panel') return this.movePanelDrag(e, s);
     if (s.kind === 'seam') return this.moveSeamDrag(e, s);
+    if (s.kind === 'furniture') return this.moveFurnitureDrag(e, s);
     if (e.buttons === 0) this.updateHover(e);
   };
 
@@ -464,7 +542,7 @@ export class SceneInteraction {
       if (s.moved) this.editor.endGesture();
       else this.editor.cancelGesture();
       this.endDrag(e.pointerId);
-    } else if (s.kind === 'panel' || s.kind === 'seam') {
+    } else if (s.kind === 'panel' || s.kind === 'seam' || s.kind === 'furniture') {
       if (s.moved) this.editor.endGesture();
       else this.editor.cancelGesture();
       this.endDrag(e.pointerId);
@@ -476,6 +554,11 @@ export class SceneInteraction {
     } else if (s.kind === 'click') {
       this.state = { kind: 'idle' };
       if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > CLICK_TOLERANCE_PX) return;
+      const sel = this.editor.selection();
+      if (e.shiftKey && s.hit?.kind === 'furniture' && sel?.kind === 'furniture' && this.editor.mode() === 'edit') {
+        this.editor.toggleFurniture(s.hit.id); // Shift+click adds a box to the group or takes it out
+        return;
+      }
       this.editor.select(s.hit ? { kind: s.hit.kind, id: s.hit.id } : null);
     }
   };
@@ -489,6 +572,7 @@ export class SceneInteraction {
   };
 
   private readonly onLeave = (): void => {
+    this.editor.setPasteTarget(null);
     if (!this.dragging) this.scene.setHover(null);
     this.scene.setProbe(null);
   };
@@ -517,6 +601,8 @@ export class SceneInteraction {
       this.canvas.style.cursor = '';
       return;
     }
+    // Ctrl+V pastes under the pointer.
+    this.editor.setPasteTarget(this.standPoint(e));
     if (this.editor.placement()) {
       this.scene.setHover(null);
       this.canvas.style.cursor = 'crosshair';
@@ -524,7 +610,7 @@ export class SceneInteraction {
     }
     const hit = this.pickAt(e);
     this.scene.setHover(hit?.id ?? null);
-    const selected = hit && !this.editor.readOnly() && this.editor.selection()?.id === hit.id;
+    const selected = hit && !this.editor.readOnly() && selectedIds(this.editor.selection()).includes(hit.id);
     let cursor = '';
     if (hit?.kind === 'wall') {
       const n = hit.intersection.object.userData['normal'] as { x: number; z: number };
@@ -535,7 +621,7 @@ export class SceneInteraction {
       cursor = selected ? 'ns-resize' : 'pointer';
     } else if (hit?.kind === 'seam') {
       cursor = selected ? 'move' : 'pointer';
-    } else if (hit?.kind === 'source' || hit?.kind === 'receiver') {
+    } else if (hit?.kind === 'source' || hit?.kind === 'receiver' || hit?.kind === 'furniture') {
       cursor = selected ? 'move' : 'pointer';
     } else if (hit) {
       cursor = 'pointer';

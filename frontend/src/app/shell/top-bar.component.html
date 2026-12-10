@@ -62,6 +62,14 @@
     >
       + Receiver
     </button>
+    <button
+      class="btn"
+      [class.btn-active]="store.placement() === 'furniture'"
+      title="Click on the floor to place a furniture box"
+      (click)="togglePlacement('furniture')"
+    >
+      + Box
+    </button>
   </div>
 }
 

@@ -3,6 +3,7 @@ import {
   RoomDoc,
   ShapeSurface,
   Vec3,
+  boxContaining,
   bounds,
   ceilingY,
   floorY,
@@ -155,7 +156,7 @@ export function generateMockResult(
       const z = bb.minZ + (j + 0.5) * spacing;
       const p = { x, y: floorY(doc, x, z) + doc.heatmap.heightM, z };
       const o = j * nx + i;
-      if (!pointInRoom(p, doc) || p.y >= ceilingY(doc, x, z)) continue;
+      if (!pointInRoom(p, doc) || p.y >= ceilingY(doc, x, z) || boxContaining(doc, p)) continue;
       mask[o] = 1;
       sti[o] = stiOf(p);
       for (let b = 0; b < 6; b++) {
@@ -287,6 +288,14 @@ function waveSlice(doc: RoomDoc, put: Put): AnimationDto {
   }
   const width = 0.25;
   const frame = new Float32Array(nx * nz);
+  // Which cells are air at the slice height (outside every box); the same for every frame.
+  const air = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const p = { x: bb.minX + (i + 0.5) * spacing, z: bb.minZ + (j + 0.5) * spacing };
+      air[j * nx + i] = pointInRoom(p, doc) && !boxContaining(doc, { ...p, y: floorY(doc, p.x, p.z) + heightM }) ? 1 : 0;
+    }
+  }
   for (let f = 0; f < frames; f++) {
     const front = (C * f * FRAME_MS) / 1000;
     let peak = 1e-9;
@@ -294,7 +303,7 @@ function waveSlice(doc: RoomDoc, put: Put): AnimationDto {
       for (let i = 0; i < nx; i++) {
         const p = { x: bb.minX + (i + 0.5) * spacing, z: bb.minZ + (j + 0.5) * spacing };
         let v = 0;
-        if (pointInRoom(p, doc)) {
+        if (air[j * nx + i]) {
           for (const s of images) {
             const r = Math.hypot(p.x - s.x, p.z - s.z, s.dy);
             const u = (r - front) / width;

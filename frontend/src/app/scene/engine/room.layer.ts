@@ -55,6 +55,8 @@ const ISSUE = new Color(0xef4444);
 
 export interface SurfaceStyle {
   selectedId: string | null;
+  /** Every selected box (a group); includes `selectedId` when that is a box. */
+  selectedIds?: ReadonlySet<string>;
   hoverId: string | null;
   issueIds: ReadonlySet<string>;
   showCeiling: boolean;
@@ -79,6 +81,13 @@ interface PanelEntry {
   id: string;
   tree: 'floor' | 'ceiling';
   outline: LineSegments | null;
+}
+
+/** A furniture box: its faces share one material; the outline shows when it is selected. */
+interface FurnitureEntry {
+  group: Group;
+  material: MeshStandardMaterial;
+  outline: LineSegments;
 }
 
 interface SeamEntry {
@@ -118,12 +127,35 @@ function fanGeometry(points: readonly Vec3[]): BufferGeometry {
   return geom;
 }
 
-/** Renders walls, floor and ceiling panels, risers and seams from a RoomDoc (spec §4.2). */
+/**
+ * A vertical polygon (a box side, whose bottom follows the floor) triangulated in its own plane, so
+ * steps in the floor don't need a convex outline.
+ */
+function verticalGeometry(points: readonly Vec3[]): BufferGeometry {
+  const a = points[0];
+  let far = points[0];
+  for (const p of points) if (Math.hypot(p.x - a.x, p.z - a.z) > Math.hypot(far.x - a.x, far.z - a.z)) far = p;
+  const len = Math.hypot(far.x - a.x, far.z - a.z) || 1;
+  const ux = (far.x - a.x) / len;
+  const uz = (far.z - a.z) / len;
+  const geom = new ShapeGeometry(new Shape(points.map((p) => new Vector2((p.x - a.x) * ux + (p.z - a.z) * uz, p.y))));
+  const pos = geom.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const s = pos.getX(i);
+    const y = pos.getY(i);
+    pos.setXYZ(i, a.x + ux * s, y, a.z + uz * s);
+  }
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/** Renders walls, floor and ceiling panels, risers, seams and furniture from a RoomDoc (spec §4.2). */
 export class RoomLayer {
   readonly group = new Group();
   private walls = new Map<string, WallEntry>();
   private panels: PanelEntry[] = [];
   private seams: SeamEntry[] = [];
+  private furniture = new Map<string, FurnitureEntry>();
   private corners = new Map<string, Mesh<CylinderGeometry, MeshStandardMaterial>>();
   private doc: RoomDoc | null = null;
   private centre = new Vector3();
@@ -150,7 +182,7 @@ export class RoomLayer {
     }
 
     for (const s of shape.surfaces) {
-      if (s.kind === 'wall') continue;
+      if (s.kind === 'wall' || s.kind === 'furniture') continue;
       const riser = s.riserOf !== undefined;
       const geom = riser ? fanGeometry(s.polygon) : panelGeometry(s);
       const mesh = new Mesh(geom, new MeshStandardMaterial({ color: colour(s.materialId), roughness: 0.9, side: DoubleSide }));
@@ -166,6 +198,8 @@ export class RoomLayer {
       this.group.add(mesh);
       this.panels.push({ mesh, id, tree: s.kind, outline });
     }
+
+    for (const f of doc.furniture) this.addFurniture(f.id, shape.surfaces.filter((s) => s.boxOf === f.id), colour(f.materialId));
 
     for (const [tree, root] of [
       ['floor', doc.floor],
@@ -216,6 +250,32 @@ export class RoomLayer {
     this.walls.set(surface.id, { mesh, outline, normal: new Vector3(n.x, 0, n.z), height: Math.max(height, EPS), cutaway });
   }
 
+  /** A box from its faces (sides, top, and the bottom of a floating box); the group carries the pick tag. */
+  private addFurniture(id: string, faces: readonly ShapeSurface[], colour: string): void {
+    if (!faces.length) return;
+    const group = new Group();
+    group.userData = { id, kind: 'furniture' satisfies PickKind };
+    const material = new MeshStandardMaterial({ color: colour, roughness: 0.8, side: DoubleSide });
+    const edges: number[] = [];
+    for (const s of faces) {
+      const geom = Math.abs(s.normal.y) > 0.5 ? fanGeometry(s.polygon) : verticalGeometry(s.polygon);
+      group.add(new Mesh(geom, material));
+      for (let i = 0; i < s.polygon.length; i++) {
+        const p = s.polygon[i];
+        const q = s.polygon[(i + 1) % s.polygon.length];
+        edges.push(p.x, p.y, p.z, q.x, q.y, q.z);
+      }
+    }
+    const lines = new BufferGeometry();
+    lines.setAttribute('position', new Float32BufferAttribute(edges, 3));
+    const outline = new LineSegments(lines, new LineBasicMaterial({ color: ACCENT }));
+    outline.visible = false;
+    outline.raycast = () => undefined;
+    group.add(outline);
+    this.group.add(group);
+    this.furniture.set(id, { group, material, outline });
+  }
+
   /** A seam as a thin strip on the panels' surface, slightly into the room so it wins picks. */
   private addSeam(id: string, tree: 'floor' | 'ceiling', a: Vec3, b: Vec3): void {
     const d = new Vector3(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -238,7 +298,7 @@ export class RoomLayer {
     this.style = style;
     const tint = (mat: MeshStandardMaterial, id: string) => {
       if (style.issueIds.has(id)) mat.emissive.copy(ISSUE).multiplyScalar(0.6);
-      else if (id === style.selectedId) mat.emissive.copy(ACCENT).multiplyScalar(0.35);
+      else if (id === style.selectedId || style.selectedIds?.has(id)) mat.emissive.copy(ACCENT).multiplyScalar(0.35);
       else if (id === style.hoverId) mat.emissive.copy(ACCENT).multiplyScalar(0.15);
       else mat.emissive.setRGB(0, 0, 0);
     };
@@ -263,6 +323,12 @@ export class RoomLayer {
         mat.transparent = style.faded;
         mat.opacity = style.faded ? 0.5 : 1;
       }
+    }
+    for (const [id, f] of this.furniture) {
+      tint(f.material, id);
+      f.outline.visible = id === style.selectedId || !!style.selectedIds?.has(id);
+      f.material.transparent = style.faded;
+      f.material.opacity = style.faded ? 0.5 : 1;
     }
     for (const s of this.seams) {
       s.mesh.visible = !style.faded && s.tree === tree;
@@ -295,6 +361,7 @@ export class RoomLayer {
     const list: Object3D[] = [...this.corners.values()].filter((c) => c.visible);
     list.push(...this.seams.filter((s) => s.mesh.visible).map((s) => s.mesh));
     list.push(...[...this.walls.values()].map((w) => w.mesh));
+    list.push(...[...this.furniture.values()].map((f) => f.group));
     list.push(...this.panels.filter((p) => p.mesh.visible).map((p) => p.mesh));
     return list;
   }
@@ -302,6 +369,11 @@ export class RoomLayer {
   /** The floor meshes, for placing objects where the pointer meets the floor. */
   floorMeshes(): Object3D[] {
     return this.panels.filter((p) => p.tree === 'floor').map((p) => p.mesh);
+  }
+
+  /** The furniture boxes, for placing and pasting onto their tops. */
+  furnitureGroups(): Object3D[] {
+    return [...this.furniture.values()].map((f) => f.group);
   }
 
   private clear(): void {
@@ -323,5 +395,6 @@ export class RoomLayer {
     this.corners.clear();
     this.panels = [];
     this.seams = [];
+    this.furniture.clear();
   }
 }

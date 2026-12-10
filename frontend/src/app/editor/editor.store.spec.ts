@@ -96,6 +96,55 @@ describe('EditorStore', () => {
     expect(store.selection()).toBeNull();
   });
 
+  it('selects boxes with Shift+click, copies them and pastes them under the pointer in one undo step', () => {
+    store.placeObject('furniture', 2, 1);
+    const a = store.selection()!.id;
+    store.placeObject('furniture', 2, 3);
+    const b = store.selection()!.id;
+    store.toggleFurniture(a);
+    expect(store.selectedFurniture()).toEqual([b, a]);
+    expect(store.selection()?.id).toBe(a);
+
+    expect(store.copySelection()).toBe(true);
+    store.setPasteTarget({ x: 4, z: 2 });
+    const before = store.room();
+    store.paste();
+    expect(store.room().furniture.length).toBe(4);
+    const pasted = store.selectedFurniture();
+    expect(pasted.length).toBe(2);
+    expect(pasted).not.toContain(a);
+    const xs = store.room().furniture.filter((f) => pasted.includes(f.id)).map((f) => f.x);
+    expect(xs).toEqual([4, 4]);
+
+    store.rotateSelectedFurniture(90);
+    store.deleteSelectedObject();
+    expect(store.room().furniture.length).toBe(2);
+    store.undo();
+    store.undo();
+    store.undo();
+    expect(store.room()).toBe(before);
+
+    store.toggleFurniture(a); // a group of one is a plain selection
+    store.select({ kind: 'furniture', id: a, ids: [a, b] });
+    store.cutSelection();
+    expect(store.room().furniture.length).toBe(0);
+    expect(store.selection()).toBeNull();
+    store.setPasteTarget(null);
+    store.paste(); // back where they were copied from
+    expect(store.room().furniture.map((f) => [f.x, f.z])).toEqual([
+      [2, 1],
+      [2, 3],
+    ]);
+  });
+
+  it('places a box and a receiver on top of a box', () => {
+    store.placeObject('furniture', 3, 2);
+    store.placeObject('furniture', 3, 2, 0.75);
+    expect(store.room().furniture[1].elevation).toBeCloseTo(0.75, 9);
+    store.placeObject('receiver', 3, 2);
+    expect(store.room().receivers[1].position.y).toBeCloseTo(1.5 + 1.2, 9);
+  });
+
   it('flags issues for objects left outside the room', () => {
     store.apply((d) => ({ ...d, receivers: [{ ...d.receivers[0], position: { x: 9, y: 1, z: 1 } }] }));
     expect(store.issueIds().has(store.room().receivers[0].id)).toBe(true);

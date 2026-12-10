@@ -2,7 +2,8 @@ using Acoustics.Domain.Materials;
 
 namespace Acoustics.Domain.Geometry;
 
-public enum SurfaceKind { Wall, Floor, Ceiling }
+/// <summary>What a surface belongs to. <see cref="Furniture"/> covers the top and sides of a box (normals out of the box).</summary>
+public enum SurfaceKind { Wall, Floor, Ceiling, Furniture }
 
 /// <summary>
 /// A flat surface of the room with its material. <see cref="Polygon"/> is the corner list: for a wall, the bottom edge

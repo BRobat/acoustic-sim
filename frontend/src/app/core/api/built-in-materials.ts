@@ -21,3 +21,6 @@ export const DEFAULT_ROOM_MATERIALS = {
   floorMaterialId: BUILT_IN.parquet,
   ceilingMaterialId: BUILT_IN.plasterboard,
 } as const;
+
+/** Material of a new furniture box. */
+export const DEFAULT_FURNITURE_MATERIAL = BUILT_IN.woodPanel;

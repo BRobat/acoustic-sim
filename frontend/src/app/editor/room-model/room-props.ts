@@ -32,8 +32,12 @@ export function setSnapStep(doc: RoomDoc, step: number): RoomDoc | Rejection {
   return step === doc.snapStep ? doc : { ...doc, snapStep: step };
 }
 
-/** Sets the material of a wall or a floor/ceiling panel. */
+/** Sets the material of a wall, a floor/ceiling panel or a furniture box. */
 export function setSurfaceMaterial(doc: RoomDoc, surfaceId: string, materialId: string): RoomDoc | Rejection {
+  if (doc.furniture.some((f) => f.id === surfaceId)) {
+    if (doc.furniture.some((f) => f.id === surfaceId && f.materialId === materialId)) return doc;
+    return { ...doc, furniture: doc.furniture.map((f) => (f.id === surfaceId ? { ...f, materialId } : f)) };
+  }
   const panel = setPanelMaterial(doc, surfaceId, materialId);
   if (panel) return panel;
   const ref = locateWall(doc, surfaceId);

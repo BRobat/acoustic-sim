@@ -106,6 +106,27 @@ public static class TestData
         return g;
     }
 
+    /// <summary>
+    /// The §3.2 room with one schema version 4 box: 1.2 × 0.6 m, 0.75 m tall, centred at (3, 3), turned 15°, in
+    /// carpet (or <paramref name="boxMaterial"/>). <paramref name="x"/> moves it.
+    /// </summary>
+    public static JsonObject FurnitureGeometry(string? boxMaterial = null, double x = 3)
+    {
+        var g = Geometry();
+        g["schemaVersion"] = 4;
+        g["furniture"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "box-1", ["name"] = "Sofa", ["materialId"] = boxMaterial ?? Carpet,
+            ["x"] = x, ["z"] = 3.0, ["width"] = 1.2, ["depth"] = 0.6, ["height"] = 0.75, ["yawDeg"] = 15.0,
+        }, new JsonObject
+        {
+            // A shelf floating over it (no "elevation" on the first box: 0 is left out).
+            ["id"] = "box-2", ["name"] = "Shelf", ["materialId"] = boxMaterial ?? Carpet,
+            ["x"] = x, ["z"] = 3.0, ["width"] = 1.0, ["depth"] = 0.3, ["height"] = 0.05, ["yawDeg"] = 15.0, ["elevation"] = 1.2,
+        });
+        return g;
+    }
+
     public static JsonObject Material(string name = "My foam", double alpha = 0.5, double scattering = 0.2) => new()
     {
         ["name"] = name,
