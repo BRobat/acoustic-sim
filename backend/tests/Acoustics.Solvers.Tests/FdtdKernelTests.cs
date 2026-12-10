@@ -16,12 +16,13 @@ public sealed class FdtdKernelTests
     }
 
     /// <summary>The leapfrog energy ½Σp² + ½Σu(n−½)·u(n+½), which the exact scheme conserves.</summary>
-    private static double Energy(FdtdSimulation sim, Action step)
+    internal static double Energy(FdtdSimulation sim, Action step)
     {
         var cells = new List<int>();
         for (int x = 0; x < sim.Grid.Nx; x++)
             for (int z = 0; z < sim.Grid.Nz; z++)
-                for (int y = sim.Lo(x, z); y < sim.Hi(x, z); y++) cells.Add(sim.Index(x, y, z));
+                foreach (var (lo, hi) in sim.Segments(x, z))
+                    for (int y = lo; y < hi; y++) cells.Add(sim.Index(x, y, z));
         double e = cells.Sum(i => (double)sim.Pressure[i] * sim.Pressure[i]);
         var old = cells.Select(i => (sim.Velocity(0, i), sim.Velocity(1, i), sim.Velocity(2, i))).ToArray();
         step();
@@ -30,7 +31,7 @@ public sealed class FdtdKernelTests
         return e / 2;
     }
 
-    private static void Steps(FdtdSimulation sim, int n, Action<int>? after = null) =>
+    internal static void Steps(FdtdSimulation sim, int n, Action<int>? after = null) =>
         sim.Run(n, _ => { }, after ?? (_ => { }), CancellationToken.None);
 
     [Theory]

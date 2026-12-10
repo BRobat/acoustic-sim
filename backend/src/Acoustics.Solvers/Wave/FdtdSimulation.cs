@@ -12,9 +12,10 @@ namespace Acoustics.Solvers.Wave;
 /// The FDTD kernel (spec §7.4): pressure at cell centres, velocity on the faces between cells, stepped in turn.
 /// <para>
 /// Velocities are stored as u = ρc·v, so ρ and c drop out and one number is left: λ = c·Δt/Δ.
-/// Memory is laid out [x][z][y]. Each column of cells (fixed x, z) is air from its floor cell up to its ceiling cell
-/// (<see cref="Lo"/> … <see cref="Hi"/>, half-open), so the inner loop runs up one column, without any inside/outside
-/// tests, several cells at a time (SIMD). Cells outside that range stay 0 and are never read as air.
+/// Memory is laid out [x][z][y]. Each column of cells (fixed x, z) is air in one or more segments, from its floor cell
+/// up to its ceiling cell, interrupted by boxes that float or stand on others (<see cref="Segments"/>, half-open). The
+/// inner loop runs up one segment, without any inside/outside tests, several cells at a time (SIMD). Cells outside the
+/// segments stay 0 and are never read as air.
 /// </para>
 /// <para>
 /// Boundaries: u_n = ξ·p with ξ = ρc/Z. Velocities on boundary faces stay 0 in memory; the flow into the boundary is
@@ -27,7 +28,9 @@ namespace Acoustics.Solvers.Wave;
 internal sealed class FdtdSimulation
 {
     private readonly float[] _p, _ux, _uy, _uz;
-    private readonly int[] _lo, _hi;           // [x·nz + z]: the column's air cells are lo ≤ y < hi
+    private readonly int[] _lo, _hi;           // [x·nz + z]: the lowest and highest air cell + 1 (gaps possible)
+    // The air segments of a column: _segFirst[c] … _segFirst[c + 1], each _segLo ≤ y < _segHi, bottom to top.
+    private readonly int[] _segFirst, _segLo, _segHi;
     private readonly int[] _floor;             // [x·nz + z]: the floor's cell (lo, unless a box stands there)
     // The pressure update of a column in runs of cells with the same boundary admittance: runs _runFirst[c] … _runFirst[c + 1].
     private readonly int[] _runFirst, _runY0, _runY1;
@@ -66,21 +69,33 @@ internal sealed class FdtdSimulation
         _first = _strideX + 16; // one empty plane in front, so x−1 and z−1 always exist
         (_p, _ux, _uy, _uz) = (new float[length], new float[length], new float[length], new float[length]);
 
-        // A cell is air when its centre is inside the plan and between the floor (or the top of a box standing there)
-        // and the ceiling above that point.
+        // A cell is air when its centre is inside the plan, between the floor and the ceiling above that point, and
+        // not inside a box.
         (_lo, _hi, _floor) = (new int[nx * nz], new int[nx * nz], new int[nx * nz]);
+        _segFirst = new int[nx * nz + 1];
+        var (segLo, segHi) = (new List<int>(), new List<int>());
+        int Cell(double y) => (int)Math.Floor((y - OriginY) / grid.Dx + 0.5 + 1e-9);
+        int Top(double y) => (int)Math.Floor((y - OriginY) / grid.Dx + 0.5 - 1e-9);
         for (int x = 0; x < nx; x++)
             for (int z = 0; z < nz; z++)
             {
+                int c = Column(x, z);
+                _segFirst[c] = segLo.Count;
                 double cx = OriginX + (x + 0.5) * grid.Dx, cz = OriginZ + (z + 0.5) * grid.Dx;
                 if (!g.IsInside(cx, cz)) continue;
-                int Cell(double y) => (int)Math.Floor((y - OriginY) / grid.Dx + 0.5 + 1e-9);
-                int floor = Math.Max(0, Cell(g.FloorY(cx, cz)));
-                int lo = Math.Max(0, Cell(g.AirFloorY(cx, cz)));
-                int hi = Math.Min(ny, (int)Math.Floor((g.CeilingY(cx, cz) - OriginY) / grid.Dx + 0.5 - 1e-9));
-                _floor[Column(x, z)] = floor;
-                if (hi > lo) (_lo[Column(x, z)], _hi[Column(x, z)]) = (lo, hi);
+                _floor[c] = Math.Max(0, Cell(g.FloorY(cx, cz)));
+                foreach (var (low, high) in g.AirIntervals(cx, cz))
+                {
+                    int lo = Math.Max(0, Cell(low)), hi = Math.Min(ny, Top(high));
+                    if (hi <= lo) continue;
+                    int n = segLo.Count;
+                    if (n > _segFirst[c] && lo <= segHi[n - 1]) segHi[n - 1] = Math.Max(segHi[n - 1], hi); // a box thinner than a cell
+                    else { segLo.Add(lo); segHi.Add(hi); }
+                }
+                if (segLo.Count > _segFirst[c]) (_lo[c], _hi[c]) = (segLo[_segFirst[c]], segHi[^1]);
             }
+        _segFirst[nx * nz] = segLo.Count;
+        (_segLo, _segHi) = (segLo.ToArray(), segHi.ToArray());
 
         (_runFirst, _runY0, _runY1, _runKeep, _runFlow, double area, int[] counts) = Boundaries(room, xi);
         (BoundaryAdmittanceArea, FacesPerSurface) = (area, counts);
@@ -122,17 +137,17 @@ internal sealed class FdtdSimulation
         for (int x = 0; x < nx; x++)
             for (int z = 0; z < nz; z++)
             {
-                int c = Column(x, z), lo = _lo[c], hi = _hi[c];
-                if (hi <= lo) continue;
+                int c = Column(x, z);
                 double cx = OriginX + (x + 0.5) * dx, cz = OriginZ + (z + 0.5) * dx;
-                Face(c, lo, cx, OriginY + lo * dx, cz);
-                Face(c, hi - 1, cx, OriginY + hi * dx, cz);
-                foreach (var (sx, sz) in sides)
+                for (int s = _segFirst[c]; s < _segFirst[c + 1]; s++)
                 {
-                    var (nlo, nhi) = Range(x + sx, z + sz);
-                    for (int y = lo; y < hi; y++)
-                        if (y < nlo || y >= nhi)
-                            Face(c, y, cx + sx * dx / 2, OriginY + (y + 0.5) * dx, cz + sz * dx / 2);
+                    int lo = _segLo[s], hi = _segHi[s];
+                    Face(c, lo, cx, OriginY + lo * dx, cz);
+                    Face(c, hi - 1, cx, OriginY + hi * dx, cz);
+                    foreach (var (sx, sz) in sides)
+                        for (int y = lo; y < hi; y++)
+                            if (!IsAir(x + sx, y, z + sz))
+                                Face(c, y, cx + sx * dx / 2, OriginY + (y + 0.5) * dx, cz + sz * dx / 2);
                 }
             }
 
@@ -146,24 +161,27 @@ internal sealed class FdtdSimulation
         for (int c = 0; c < nx * nz; c++)
         {
             first[c] = y0s.Count;
-            int lo = _lo[c], hi = _hi[c];
-            if (hi <= lo) continue;
-            Array.Clear(beta, lo, hi - lo);
+            if (_hi[c] <= _lo[c]) continue;
+            Array.Clear(beta, _lo[c], _hi[c] - _lo[c]);
             for (; next < faces.Count && faces[next].Column == c; next++) beta[faces[next].Y] += perFace[faces[next].Surface];
-            for (int y = lo; y < hi;)
-            {
-                int end = y + 1;
-                while (end < hi && beta[end] == beta[y]) end++;
-                var (k, f) = Coefficients((float)beta[y]);
-                y0s.Add(y); y1s.Add(end); keeps.Add(k); flows.Add(f);
-                y = end;
-            }
+            for (int s = _segFirst[c]; s < _segFirst[c + 1]; s++)
+                for (int y = _segLo[s], hi = _segHi[s]; y < hi;)
+                {
+                    int end = y + 1;
+                    while (end < hi && beta[end] == beta[y]) end++;
+                    var (k, f) = Coefficients((float)beta[y]);
+                    y0s.Add(y); y1s.Add(end); keeps.Add(k); flows.Add(f);
+                    y = end;
+                }
         }
         first[nx * nz] = y0s.Count;
         return (first, y0s.ToArray(), y1s.ToArray(), keeps.ToArray(), flows.ToArray(), total, counts);
     }
 
-    /// <summary>The air cells of column (x, z): lo ≤ y &lt; hi; (0, 0) outside the room or the grid.</summary>
+    /// <summary>
+    /// The lowest air cell and the highest + 1 of column (x, z); (0, 0) outside the room or the grid. Boxes can leave
+    /// gaps in between: see <see cref="Segments"/>.
+    /// </summary>
     public (int Lo, int Hi) Range(int x, int z) =>
         x >= 0 && z >= 0 && x < Grid.Nx && z < Grid.Nz ? (_lo[Column(x, z)], _hi[Column(x, z)]) : (0, 0);
 
@@ -177,7 +195,22 @@ internal sealed class FdtdSimulation
     public bool IsInside(int x, int z) { var (lo, hi) = Range(x, z); return hi > lo; }
 
     /// <summary>Is cell (x, y, z) air?</summary>
-    public bool IsAir(int x, int y, int z) { var (lo, hi) = Range(x, z); return y >= lo && y < hi; }
+    public bool IsAir(int x, int y, int z)
+    {
+        if (x < 0 || z < 0 || x >= Grid.Nx || z >= Grid.Nz) return false;
+        int c = Column(x, z);
+        for (int s = _segFirst[c]; s < _segFirst[c + 1]; s++)
+            if (y >= _segLo[s] && y < _segHi[s]) return true;
+        return false;
+    }
+
+    /// <summary>The air segments of column (x, z), bottom to top, each lo ≤ y &lt; hi; none outside the room or the grid.</summary>
+    public IEnumerable<(int Lo, int Hi)> Segments(int x, int z)
+    {
+        if (x < 0 || z < 0 || x >= Grid.Nx || z >= Grid.Nz) yield break;
+        int c = Column(x, z);
+        for (int s = _segFirst[c]; s < _segFirst[c + 1]; s++) yield return (_segLo[s], _segHi[s]);
+    }
 
     /// <summary>Index of a cell in the field arrays.</summary>
     public int Index(int x, int y, int z) => _first + x * _strideX + z * _strideZ + y;
@@ -256,19 +289,28 @@ internal sealed class FdtdSimulation
     }
 
     /// <summary>
-    /// The faces after each air cell: up the column (not the top one, which is the ceiling), and towards x + 1 and
-    /// z + 1 only where the neighbour's cell is air too. Any other face is a boundary and stays 0.
+    /// The faces after each air cell: up each segment (not its top one, which is a ceiling or a box), and towards x + 1
+    /// and z + 1 only where the neighbour's cell is air too. Any other face is a boundary and stays 0.
     /// </summary>
     private void Velocities(int x, int z)
     {
-        var (lo, hi) = Range(x, z);
-        var (xlo, xhi) = Range(x + 1, z);
-        var (zlo, zhi) = Range(x, z + 1);
-        int a = Math.Max(lo, xlo), b = Math.Min(hi, xhi);
-        if (b > a) Gradient(_ux, Index(x, a, z), _strideX, b - a);
-        a = Math.Max(lo, zlo); b = Math.Min(hi, zhi);
-        if (b > a) Gradient(_uz, Index(x, a, z), _strideZ, b - a);
-        if (hi - lo > 1) Gradient(_uy, Index(x, lo, z), 1, hi - lo - 1);
+        int c = Column(x, z), end = _segFirst[c + 1];
+        if (x + 1 < Grid.Nx) Across(_ux, x, z, c, Column(x + 1, z), _strideX);
+        if (z + 1 < Grid.Nz) Across(_uz, x, z, c, Column(x, z + 1), _strideZ);
+        for (int s = _segFirst[c]; s < end; s++)
+            if (_segHi[s] - _segLo[s] > 1) Gradient(_uy, Index(x, _segLo[s], z), 1, _segHi[s] - _segLo[s] - 1);
+    }
+
+    /// <summary>The faces towards a neighbouring column, where a segment of each overlaps.</summary>
+    private void Across(float[] velocity, int x, int z, int c, int n, int offset)
+    {
+        int s = _segFirst[c], sEnd = _segFirst[c + 1], t = _segFirst[n], tEnd = _segFirst[n + 1];
+        while (s < sEnd && t < tEnd)
+        {
+            int a = Math.Max(_segLo[s], _segLo[t]), b = Math.Min(_segHi[s], _segHi[t]);
+            if (b > a) Gradient(velocity, Index(x, a, z), offset, b - a);
+            if (_segHi[s] < _segHi[t]) s++; else t++;
+        }
     }
 
     /// <summary>u[i] −= λ·(p[i + offset] − p[i])</summary>

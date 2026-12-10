@@ -36,7 +36,7 @@ internal static class ResultBuilder
                 double x = grid.X(i), z = grid.Z(k);
                 if (!g.IsInside(x, z)) continue;
                 double y = g.FloorY(x, z) + height;
-                if (y < g.CeilingY(x, z) && y > g.AirFloorY(x, z)) cells.Add((k * grid.Nx + i, new Vec3(x, y, z)));
+                if (g.ContainsPoint(new Vec3(x, y, z))) cells.Add((k * grid.Nx + i, new Vec3(x, y, z)));
             }
         return cells;
     }

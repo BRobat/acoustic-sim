@@ -79,7 +79,7 @@ public static class TestRooms
 
     /// <summary>A box centred at (x, z): <paramref name="w"/> along x and <paramref name="d"/> along z before the yaw.</summary>
     public static Furniture Box(string id, double x, double z, double w = 1, double d = 0.6, double h = 0.75, double yaw = 0,
-        string material = "mat-carpet") => new(id, "Box", material, x, z, w, d, h, yaw);
+        string material = "mat-carpet", double elevation = 0) => new(id, "Box", material, x, z, w, d, h, yaw, elevation);
 
     public static SoundSource Source(string id, double x, double y, double z) => new(
         id, "Speaker", new Vec3(x, y, z), SourcePattern.Cardioid, 45, 0,

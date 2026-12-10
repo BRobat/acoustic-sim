@@ -118,6 +118,11 @@ public static class TestData
         {
             ["id"] = "box-1", ["name"] = "Sofa", ["materialId"] = boxMaterial ?? Carpet,
             ["x"] = x, ["z"] = 3.0, ["width"] = 1.2, ["depth"] = 0.6, ["height"] = 0.75, ["yawDeg"] = 15.0,
+        }, new JsonObject
+        {
+            // A shelf floating over it (no "elevation" on the first box: 0 is left out).
+            ["id"] = "box-2", ["name"] = "Shelf", ["materialId"] = boxMaterial ?? Carpet,
+            ["x"] = x, ["z"] = 3.0, ["width"] = 1.0, ["depth"] = 0.3, ["height"] = 0.05, ["yawDeg"] = 15.0, ["elevation"] = 1.2,
         });
         return g;
     }

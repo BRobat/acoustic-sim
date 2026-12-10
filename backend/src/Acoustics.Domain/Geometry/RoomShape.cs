@@ -29,7 +29,7 @@ public static class RoomHeights
     /// Is the 3D point in the air: inside the plan, strictly between the floor and the ceiling, and not inside a box?
     /// </summary>
     public static bool ContainsPoint(this RoomGeometry g, Vec3 p) =>
-        g.IsInside(p.X, p.Z) && p.Y > g.AirFloorY(p.X, p.Z) && p.Y < g.CeilingY(p.X, p.Z);
+        g.IsInside(p.X, p.Z) && p.Y > g.FloorY(p.X, p.Z) && p.Y < g.CeilingY(p.X, p.Z) && g.BoxContaining(p) is null;
 }
 
 /// <summary>
@@ -84,6 +84,7 @@ public sealed class RoomShape
             surfaces.AddRange(box);
             volume -= solid;
         }
+        HideContacts(g, surfaces);
 
         var panelPoints = surfaces.Where(s => s.Kind != SurfaceKind.Wall).SelectMany(s => s.Polygon).ToList();
         return new RoomShape
@@ -151,27 +152,35 @@ public sealed class RoomShape
     // ── furniture ────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// A box's four sides (ids <c>{id}:s0</c>…<c>{id}:s3</c>, from the floor up to its top, facing out) and its top
-    /// (<c>{id}:top</c>, facing up), plus the volume it takes from the air: ∫ (top − floor) over the footprint.
+    /// A box's four sides (ids <c>{id}:s0</c>…<c>{id}:s3</c>, facing out), its top (<c>{id}:top</c>, facing up) and,
+    /// when it floats, its bottom (<c>{id}:bottom</c>, facing down), plus the volume it takes from the air. A box on
+    /// the floor reaches down to it: its sides follow the floor and it takes ∫ (top − floor) over the footprint.
     /// </summary>
     private static (List<ShapeSurface> Surfaces, double Volume) Box(RoomGeometry g, Furniture f, List<CutLine> floorCuts)
     {
-        var (_, top) = g.Extent(f);
+        var (_, bottom, top) = g.Extent(f);
         var ring = f.Ring();
         var surfaces = new List<ShapeSurface>();
         for (int i = 0; i < ring.Count; i++)
         {
             var (ax, az) = ring[i];
             var (bx, bz) = ring[(i + 1) % ring.Count];
-            if (Wall(g, new Vertex("", ax, az), new Vertex("", bx, bz), $"{f.Id}:s{i}", f.MaterialId, SurfaceKind.Furniture,
-                    floorCuts, top) is { } side)
-                surfaces.Add(side);
+            var side = f.Floats()
+                ? FloatingSide(ax, az, bx, bz, bottom, top, $"{f.Id}:s{i}", f.MaterialId)
+                : Wall(g, new Vertex("", ax, az), new Vertex("", bx, bz), $"{f.Id}:s{i}", f.MaterialId, SurfaceKind.Furniture, floorCuts, top);
+            if (side is not null) surfaces.Add(side);
         }
 
         double footprint = Math.Abs(SignedArea(ring));
-        if (footprint >= Tiny)
-            surfaces.Add(new ShapeSurface($"{f.Id}:top", SurfaceKind.Furniture, f.MaterialId,
-                ring.Select(p => new Vec3(p.X, top, p.Z)).ToArray(), [], new Vec3(0, 1, 0), footprint));
+        if (footprint < Tiny) return (surfaces, 0);
+        surfaces.Add(new ShapeSurface($"{f.Id}:top", SurfaceKind.Furniture, f.MaterialId,
+            ring.Select(p => new Vec3(p.X, top, p.Z)).ToArray(), [], new Vec3(0, 1, 0), footprint));
+        if (f.Floats())
+        {
+            surfaces.Add(new ShapeSurface($"{f.Id}:bottom", SurfaceKind.Furniture, f.MaterialId,
+                ring.Select(p => new Vec3(p.X, bottom, p.Z)).ToArray(), [], new Vec3(0, -1, 0), footprint));
+            return (surfaces, footprint * f.Height);
+        }
 
         double floorIntegral = 0;
         foreach (var (leaf, rings) in Regions(g.Floor, [ring]))
@@ -183,6 +192,56 @@ public sealed class RoomShape
                 floorIntegral += a * RoomHeights.PanelY(leaf, 0, cx, cz);
             }
         return (surfaces, top * footprint - floorIntegral);
+    }
+
+    /// <summary>A side of a floating box: a plain rectangle a→b from <paramref name="bottom"/> to <paramref name="top"/>, air on its left.</summary>
+    private static ShapeSurface? FloatingSide(double ax, double az, double bx, double bz, double bottom, double top, string id, string materialId)
+    {
+        double dx = bx - ax, dz = bz - az, length = Math.Sqrt(dx * dx + dz * dz);
+        if (length < Tiny || top - bottom < Tiny) return null;
+        Vec3[] polygon = [new(ax, bottom, az), new(bx, bottom, bz), new(bx, top, bz), new(ax, top, az)];
+        return new ShapeSurface(id, SurfaceKind.Furniture, materialId, polygon, [], new Vec3(-dz / length, 0, dx / length), length * (top - bottom));
+    }
+
+    /// <summary>
+    /// Where a box rests on another, the lower box's top and the upper box's bottom touch with no air between them.
+    /// When one of the two faces lies wholly inside the other, it is dropped and cut out of the other as a hole (both
+    /// go when they are the same). Faces that only partly touch are kept: a small overcount of absorbing area.
+    /// </summary>
+    private static void HideContacts(RoomGeometry g, List<ShapeSurface> surfaces)
+    {
+        const double eps = 1e-6;
+        var byId = surfaces.Select((s, i) => (s, i)).Where(x => x.s.Kind == SurfaceKind.Furniture).ToDictionary(x => x.s.Id, x => x.i);
+        var drop = new HashSet<string>();
+        var holes = new Dictionary<string, List<IReadOnlyList<Vec3>>>();
+
+        foreach (var lower in g.Furniture)
+            foreach (var upper in g.Furniture)
+            {
+                if (ReferenceEquals(lower, upper) || !upper.Floats()) continue;
+                if (!byId.TryGetValue($"{lower.Id}:top", out int ti) || !byId.TryGetValue($"{upper.Id}:bottom", out int bi)) continue;
+                var top = surfaces[ti];
+                var bottom = surfaces[bi];
+                if (Math.Abs(top.Polygon[0].Y - bottom.Polygon[0].Y) > eps) continue;
+                bool bottomInside = bottom.Polygon.All(p => lower.Covers(p.X, p.Z, eps));
+                bool topInside = top.Polygon.All(p => upper.Covers(p.X, p.Z, eps));
+                if (bottomInside && topInside) { drop.Add(top.Id); drop.Add(bottom.Id); }
+                else if (bottomInside) { drop.Add(bottom.Id); Hole(top.Id, bottom.Polygon); }
+                else if (topInside) { drop.Add(top.Id); Hole(bottom.Id, top.Polygon); }
+            }
+
+        void Hole(string id, IReadOnlyList<Vec3> ring) =>
+            (holes.TryGetValue(id, out var list) ? list : holes[id] = []).Add(ring);
+
+        for (int i = surfaces.Count - 1; i >= 0; i--)
+        {
+            var s = surfaces[i];
+            if (drop.Contains(s.Id)) { surfaces.RemoveAt(i); continue; }
+            if (!holes.TryGetValue(s.Id, out var cut)) continue;
+            double area = s.Area - cut.Sum(Polygon3.Area);
+            if (area < Tiny) surfaces.RemoveAt(i);
+            else surfaces[i] = s with { Holes = [.. s.Holes, .. cut], Area = area };
+        }
     }
 
     // ── floor and ceiling panels ─────────────────────────────────────────────────────────────────────────────

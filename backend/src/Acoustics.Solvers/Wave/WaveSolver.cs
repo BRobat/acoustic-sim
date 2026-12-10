@@ -177,11 +177,12 @@ internal sealed class Stencil
         for (int x = cx - 1; x <= cx + 1; x++)
             for (int z = cz - 1; z <= cz + 1; z++)
             {
-                var (lo, hi) = sim.Range(x, z);
-                if (hi <= lo) continue;
-                int y = Math.Clamp(cy, lo, hi - 1);
-                double d = (x + 0.5 - fx) * (x + 0.5 - fx) + (y + 0.5 - fy) * (y + 0.5 - fy) + (z + 0.5 - fz) * (z + 0.5 - fz);
-                if (d < best) (best, bestX, bestY, bestZ) = (d, x, y, z);
+                foreach (var (lo, hi) in sim.Segments(x, z))
+                {
+                    int y = Math.Clamp(cy, lo, hi - 1);
+                    double d = (x + 0.5 - fx) * (x + 0.5 - fx) + (y + 0.5 - fy) * (y + 0.5 - fy) + (z + 0.5 - fz) * (z + 0.5 - fz);
+                    if (d < best) (best, bestX, bestY, bestZ) = (d, x, y, z);
+                }
             }
         return sim.Index(bestX, bestY, bestZ);
     }
@@ -273,9 +274,8 @@ internal sealed class SliceRecorder
                         for (int z = k * _factor; z < Math.Min((k + 1) * _factor, _grid.Nz); z++)
                         {
                             // The slice is the heatmap height above the floor; inside a box it stays 0.
-                            var (lo, hi) = sim.Range(x, z);
-                            int y = Math.Min(sim.FloorCell(x, z) + _dy, hi - 1);
-                            if (hi > lo && y >= lo) sum += sim.Pressure[sim.Index(x, y, z)];
+                            int y = Math.Min(sim.FloorCell(x, z) + _dy, sim.Range(x, z).Hi - 1);
+                            if (sim.IsAir(x, y, z)) sum += sim.Pressure[sim.Index(x, y, z)];
                         }
                     _values[(f * _nz + k) * _nx + i] += (float)(sum / (_factor * _factor) * amplitude * _toPascal);
                 }

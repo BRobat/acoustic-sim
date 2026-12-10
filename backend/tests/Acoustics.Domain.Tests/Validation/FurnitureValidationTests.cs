@@ -81,6 +81,28 @@ public sealed class FurnitureValidationTests
     }
 
     [Fact]
+    public void Boxes_may_stack_and_float_but_not_overlap_in_3d()
+    {
+        // A desk: a top on four legs, and a box on the top.
+        var desk = Rectangle().WithFurniture(
+            Box("top", 4, 2, w: 1.2, d: 0.6, h: 0.05, elevation: 0.7),
+            Box("l1", 3.45, 1.75, w: 0.05, d: 0.05, h: 0.7), Box("l2", 4.55, 1.75, w: 0.05, d: 0.05, h: 0.7),
+            Box("l3", 3.45, 2.25, w: 0.05, d: 0.05, h: 0.7), Box("l4", 4.55, 2.25, w: 0.05, d: 0.05, h: 0.7),
+            Box("lamp", 4, 2, w: 0.2, d: 0.2, h: 0.4, elevation: 0.75));
+        Assert.Empty(Validate(desk));
+
+        // A box under the table top but rising into it.
+        Single(Validate(desk.WithFurniture(Box("x", 4, 2, w: 0.3, d: 0.3, h: 0.72))), ErrorCodes.FurnitureOverlap);
+        // A floating box overlapping another one's height.
+        Single(Validate(Rectangle().WithFurniture(Box("a", 4, 2, h: 1), Box("b", 4.2, 2, h: 0.5, elevation: 0.8))),
+            ErrorCodes.FurnitureOverlap);
+    }
+
+    [Fact]
+    public void A_negative_elevation_is_rejected() =>
+        Single(Validate(Rectangle().WithFurniture(Box("b", 4, 2, elevation: -0.1))), ErrorCodes.InvalidFurniture);
+
+    [Fact]
     public void Duplicate_box_ids_are_rejected() =>
         Single(Validate(Rectangle().WithFurniture(Box("w-1", 4, 2))), ErrorCodes.DuplicateId);
 }

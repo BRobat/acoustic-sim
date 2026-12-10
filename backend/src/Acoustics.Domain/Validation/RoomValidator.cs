@@ -320,6 +320,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
         {
             string? problem =
                 !double.IsFinite(f.X + f.Z + f.YawDeg) ? $"Box {f.Id} needs a finite position and rotation" :
+                !(f.Elevation >= 0 && f.Elevation <= MaxHeight) ? $"Box {f.Id} must be between 0 and {MaxHeight} m above the floor" :
                 !(f.Width >= MinFurnitureSize - Eps && f.Depth >= MinFurnitureSize - Eps && f.Height >= MinFurnitureSize - Eps)
                     ? $"Box {f.Id} must be at least {MinFurnitureSize} m in every direction" :
                 !(f.Width <= MaxHeight && f.Depth <= MaxHeight && f.Height <= MaxHeight)
@@ -334,8 +335,8 @@ public sealed class RoomValidator(RoomValidationOptions options)
     }
 
     /// <summary>
-    /// Every box stands inside the room (no wall or column runs through it; touching a wall is fine), overlaps no
-    /// other box (touching is fine) and stays below the ceiling.
+    /// Every box stands inside the room (no wall or column runs through it; touching a wall is fine), takes up no
+    /// space another box takes (touching is fine, so boxes may rest on each other) and stays below the ceiling.
     /// </summary>
     private static void CheckFurniturePlacement(RoomGeometry g, List<ValidationError> errors)
     {
@@ -352,7 +353,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
             }
 
             for (int j = i + 1; j < boxes.Count; j++)
-                if (FurnitureLayout.Overlaps(f, boxes[j]))
+                if (g.Collide(f, boxes[j]))
                     errors.Add(new(ErrorCodes.FurnitureOverlap, $"Boxes {f.Id} and {boxes[j].Id} overlap", f.Id, boxes[j].Id));
 
             double top = g.Extent(f).Top, ceiling = g.CeilingOver(f);
@@ -386,7 +387,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
             // Inside a column, inside a box, under the floor or above the ceiling counts as outside the room.
             if (!g.ContainsPoint(p))
             {
-                string where = g.IsInside(p.X, p.Z) && g.FurnitureAt(p.X, p.Z) is { } box && p.Y > g.FloorY(p.X, p.Z)
+                string where = g.IsInside(p.X, p.Z) && g.BoxContaining(p) is { } box && p.Y > g.FloorY(p.X, p.Z)
                     && p.Y < g.CeilingY(p.X, p.Z) ? $"inside box {box.Id}" : "outside the room";
                 errors.Add(new(ErrorCodes.OutsideRoom, $"{kind} {id} is {where}", id));
                 continue;

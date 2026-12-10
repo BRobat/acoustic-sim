@@ -36,7 +36,7 @@ internal readonly record struct Detector(Vector3 Centre, float Radius, float Inv
                     if (x * x + y * y + z * z > r * r) continue;
                     total++;
                     double px = c.X + x, py = c.Y + y, pz = c.Z + z;
-                    if (g.IsInside(px, pz) && py >= g.AirFloorY(px, pz) && py <= g.CeilingY(px, pz)) inside++;
+                    if (g.ContainsPoint(new Vec3(px, py, pz))) inside++;
                 }
         return Math.Max(inside, 1) / (double)total;
     }

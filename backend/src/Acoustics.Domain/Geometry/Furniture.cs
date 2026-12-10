@@ -1,12 +1,16 @@
 namespace Acoustics.Domain.Geometry;
 
 /// <summary>
-/// A piece of furniture (schema v4): a solid box standing on the floor. (<see cref="X"/>, <see cref="Z"/>) is the
-/// centre of its footprint; <see cref="Width"/> runs along its own x axis and <see cref="Depth"/> along its own z
-/// axis, both turned by <see cref="YawDeg"/> (from +X towards +Z, like a source's yaw). The box rests on the highest
-/// floor point under its footprint and is <see cref="Height"/> tall from there; its sides reach down to the floor
-/// wherever the floor is lower, so there is never a gap underneath. One material covers the top and the four sides
-/// (the bottom sits on the floor and is not a surface).
+/// A piece of furniture (schema v4): a solid box. (<see cref="X"/>, <see cref="Z"/>) is the centre of its footprint;
+/// <see cref="Width"/> runs along its own x axis and <see cref="Depth"/> along its own z axis, both turned by
+/// <see cref="YawDeg"/> (from +X towards +Z, like a source's yaw). Its <i>base</i> is the highest floor point under
+/// the footprint.
+/// <para>
+/// With <see cref="Elevation"/> 0 the box stands on the floor: it is <see cref="Height"/> tall from its base, its
+/// sides reach down to the floor wherever the floor is lower (no gap underneath), and its bottom is not a surface.
+/// With an elevation it floats: its flat bottom is <see cref="Elevation"/> above its base and is a surface too, with
+/// air below it (a tabletop on legs, a shelf, a box stacked on another). One material covers every face.
+/// </para>
 /// </summary>
 public sealed record Furniture(
     string Id,
@@ -17,8 +21,13 @@ public sealed record Furniture(
     double Width,
     double Depth,
     double Height,
-    double YawDeg = 0)
+    double YawDeg = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    double Elevation = 0)
 {
+    /// <summary>True when the box is lifted off the floor (it has a bottom face and air below).</summary>
+    public bool Floats() => Elevation > 0;
+
     /// <summary>The box's own x axis in the plan: (cos yaw, sin yaw).</summary>
     public (double X, double Z) AxisU()
     {
@@ -69,10 +78,10 @@ public static class FurnitureLayout
     public static List<(double X, double Z)> Ring(this Furniture f) => f.Footprint().ToList();
 
     /// <summary>
-    /// The box's base (the highest floor point under the footprint) and its top (base + height). The footprint is
-    /// clipped to every floor panel, so steps and slopes are exact.
+    /// The box's base (the highest floor point under the footprint), its bottom (base + elevation) and its top
+    /// (bottom + height). The footprint is clipped to every floor panel, so steps and slopes are exact.
     /// </summary>
-    public static (double Base, double Top) Extent(this RoomGeometry g, Furniture f)
+    public static (double Base, double Bottom, double Top) Extent(this RoomGeometry g, Furniture f)
     {
         double bottom = double.NegativeInfinity;
         foreach (var (leaf, rings) in RoomShape.Regions(g.Floor, [f.Ring()]))
@@ -80,7 +89,8 @@ public static class FurnitureLayout
                 foreach (var (x, z) in r)
                     bottom = Math.Max(bottom, RoomHeights.PanelY(leaf, 0, x, z));
         if (double.IsNegativeInfinity(bottom)) bottom = g.FloorY(f.X, f.Z);
-        return (bottom, bottom + f.Height);
+        double lifted = bottom + Math.Max(0, f.Elevation);
+        return (bottom, lifted, lifted + f.Height);
     }
 
     /// <summary>The lowest ceiling point over the footprint.</summary>
@@ -94,22 +104,73 @@ public static class FurnitureLayout
         return double.IsPositiveInfinity(low) ? g.CeilingY(f.X, f.Z) : low;
     }
 
-    /// <summary>The box whose footprint covers (x, z), or null. Boxes don't overlap, so there is at most one.</summary>
-    public static Furniture? FurnitureAt(this RoomGeometry g, double x, double z)
+    /// <summary>
+    /// The solid parts of the column at (x, z): one [low, high] y range per box covering it, lowest first. A box on
+    /// the floor starts at the floor (its sides reach down to it); a floating box starts at its bottom.
+    /// </summary>
+    public static List<(double Low, double High, Furniture Box)> SolidIntervals(this RoomGeometry g, double x, double z)
     {
+        var list = new List<(double, double, Furniture)>();
+        if (g.Furniture.Count == 0) return list;
+        double floor = g.FloorY(x, z);
         foreach (var f in g.Furniture)
-            if (f.Covers(x, z)) return f;
+        {
+            if (!f.Covers(x, z)) continue;
+            var (_, bottom, top) = g.Extent(f);
+            list.Add((f.Floats() ? bottom : Math.Min(floor, bottom), top, f));
+        }
+        list.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+        return list;
+    }
+
+    /// <summary>
+    /// The air of the column at (x, z): [floor, ceiling] minus every box, as y ranges from low to high (one range
+    /// unless boxes float there). Empty outside the plan.
+    /// </summary>
+    public static List<(double Low, double High)> AirIntervals(this RoomGeometry g, double x, double z)
+    {
+        var air = new List<(double, double)>();
+        if (!g.IsInside(x, z)) return air;
+        double low = g.FloorY(x, z), ceiling = g.CeilingY(x, z);
+        foreach (var (a, b, _) in g.SolidIntervals(x, z))
+        {
+            if (a > low) air.Add((low, Math.Min(a, ceiling)));
+            low = Math.Max(low, b);
+            if (low >= ceiling) break;
+        }
+        if (ceiling > low) air.Add((low, ceiling));
+        return air.Where(r => r.Item2 > r.Item1).ToList();
+    }
+
+    /// <summary>The box whose inside holds <paramref name="p"/> (strictly between its bottom and top), or null.</summary>
+    public static Furniture? BoxContaining(this RoomGeometry g, Vec3 p)
+    {
+        foreach (var (low, high, box) in g.SolidIntervals(p.X, p.Z))
+            if (p.Y > low && p.Y < high) return box;
         return null;
     }
 
     /// <summary>
-    /// The lowest point of the air at (x, z): the top of a box standing there, otherwise the floor. Use this, not
-    /// <see cref="RoomHeights.FloorY"/>, wherever the inside of a box must not count as air.
+    /// The highest solid surface at (x, z) no higher than <paramref name="below"/>: a box top or the floor. Used to
+    /// stand things on boxes.
     /// </summary>
-    public static double AirFloorY(this RoomGeometry g, double x, double z)
+    public static double StandingY(this RoomGeometry g, double x, double z, double below = double.PositiveInfinity)
     {
-        double floor = g.FloorY(x, z);
-        return g.FurnitureAt(x, z) is { } f ? Math.Max(floor, g.Extent(f).Top) : floor;
+        double y = g.FloorY(x, z);
+        foreach (var (_, high, _) in g.SolidIntervals(x, z))
+            if (high <= below) y = Math.Max(y, high);
+        return y;
+    }
+
+    /// <summary>Do the two boxes take up some common space (footprints and heights both overlap by more than eps)?</summary>
+    public static bool Collide(this RoomGeometry g, Furniture a, Furniture b, double eps = 1e-6)
+    {
+        if (!Overlaps(a, b, eps)) return false;
+        var (_, aBottom, aTop) = g.Extent(a);
+        var (_, bBottom, bTop) = g.Extent(b);
+        // A grounded box fills down to the floor.
+        double aLow = a.Floats() ? aBottom : double.NegativeInfinity, bLow = b.Floats() ? bBottom : double.NegativeInfinity;
+        return Math.Min(aTop, bTop) - Math.Max(aLow, bLow) > eps;
     }
 
     /// <summary>
