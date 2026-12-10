@@ -260,7 +260,9 @@ export function pasteFurniture(
   let next = doc;
   const ids: string[] = [];
   for (const { box, lift } of clip.boxes) {
-    const placed: Furniture = { ...box, id: newId(), name: nextName(next.furniture, box.name), x: at.x + box.x, z: at.z + box.z };
+    const x = Math.round((at.x + box.x) * 1e9) / 1e9; // no float noise on snapped layouts (1.6500000000000001)
+    const z = Math.round((at.z + box.z) * 1e9) / 1e9;
+    const placed: Furniture = { ...box, id: newId(), name: nextName(next.furniture, box.name), x, z };
     const pasted = withElevation(placed, Math.max(0, ground + lift - furnitureExtent(next, placed).base));
     next = { ...next, furniture: [...next.furniture, pasted] };
     ids.push(pasted.id);

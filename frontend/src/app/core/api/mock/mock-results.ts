@@ -288,6 +288,14 @@ function waveSlice(doc: RoomDoc, put: Put): AnimationDto {
   }
   const width = 0.25;
   const frame = new Float32Array(nx * nz);
+  // Which cells are air at the slice height (outside every box); the same for every frame.
+  const air = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const p = { x: bb.minX + (i + 0.5) * spacing, z: bb.minZ + (j + 0.5) * spacing };
+      air[j * nx + i] = pointInRoom(p, doc) && !boxContaining(doc, { ...p, y: floorY(doc, p.x, p.z) + heightM }) ? 1 : 0;
+    }
+  }
   for (let f = 0; f < frames; f++) {
     const front = (C * f * FRAME_MS) / 1000;
     let peak = 1e-9;
@@ -295,7 +303,7 @@ function waveSlice(doc: RoomDoc, put: Put): AnimationDto {
       for (let i = 0; i < nx; i++) {
         const p = { x: bb.minX + (i + 0.5) * spacing, z: bb.minZ + (j + 0.5) * spacing };
         let v = 0;
-        if (pointInRoom(p, doc) && !boxContaining(doc, { ...p, y: floorY(doc, p.x, p.z) + doc.heatmap.heightM })) {
+        if (air[j * nx + i]) {
           for (const s of images) {
             const r = Math.hypot(p.x - s.x, p.z - s.z, s.dy);
             const u = (r - front) / width;
