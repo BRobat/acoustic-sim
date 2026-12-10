@@ -13,11 +13,16 @@ import {
   Selection,
   SliceLinks,
   addReceiver,
+  FurnitureClip,
   addFurniture,
-  airFloorY,
-  deleteFurniture,
+  copyFurniture,
+  deleteFurnitureGroup,
   fitFurniture,
-  rotateFurniture,
+  pasteFurniture,
+  rotateFurnitureGroup,
+  selectedIds,
+  snap,
+  standingY,
   P2,
   addSource,
   createDefaultRoom,
@@ -48,9 +53,9 @@ import {
 
 export type { EditorMode, PlacementKind } from './editor-types';
 
-/** A new box at (x, z), nudged off any wall or box it would run into. */
-function placeFurniture(doc: RoomDoc, x: number, z: number): { doc: RoomDoc; id: string } {
-  const added = addFurniture(doc, { x, z }, DEFAULT_FURNITURE_MATERIAL);
+/** A new box at (x, z), on the floor or on `standOn`, nudged off any wall or box it would run into. */
+function placeFurniture(doc: RoomDoc, x: number, z: number, standOn?: number): { doc: RoomDoc; id: string } {
+  const added = addFurniture(doc, { x, z }, DEFAULT_FURNITURE_MATERIAL, undefined, standOn);
   return { doc: fitFurniture(added.doc, added.id), id: added.id };
 }
 
@@ -103,6 +108,10 @@ export class EditorStore {
   readonly serverIssues = signal<readonly Issue[]>([]);
   /** True while an older version is shown; every edit is ignored. */
   readonly readOnly = signal(false);
+  /** Copied boxes (Ctrl+C); kept across rooms, not part of the document or the history. */
+  readonly clipboard = signal<FurnitureClip | null>(null);
+  /** Where the pointer is over the floor or a box top; Ctrl+V pastes there. Not a signal: it changes on every move. */
+  private pasteTarget: { x: number; z: number; standOn?: number } | null = null;
 
   readonly past = signal<readonly RoomDoc[]>([]);
   readonly future = signal<readonly RoomDoc[]>([]);
@@ -252,7 +261,78 @@ export class EditorStore {
 
   private dropStaleSelection(): void {
     const sel = this.selection();
+    if (sel?.kind === 'furniture' && sel.ids) {
+      const doc = this.room();
+      const ids = sel.ids.filter((id) => doc.furniture.some((f) => f.id === id));
+      if (ids.length !== sel.ids.length) this.selectBoxes(ids, sel.id);
+      return;
+    }
     if (sel && !selectionExists(this.room(), sel)) this.selection.set(null);
+  }
+
+  /** Selects the boxes `ids` (none: nothing); `primary` stays the panel's box when it is among them. */
+  private selectBoxes(ids: readonly string[], primary?: string): void {
+    if (!ids.length) {
+      this.selection.set(null);
+      return;
+    }
+    const id = primary && ids.includes(primary) ? primary : ids[ids.length - 1];
+    this.selection.set(ids.length === 1 ? { kind: 'furniture', id } : { kind: 'furniture', id, ids: [...ids] });
+  }
+
+  /** The selected boxes (all of a group), or none. */
+  selectedFurniture(): readonly string[] {
+    const sel = this.selection();
+    return sel?.kind === 'furniture' ? selectedIds(sel) : [];
+  }
+
+  /** Shift+click: adds a box to the selected group or takes it out (it then becomes the panel's box). */
+  toggleFurniture(id: string): void {
+    const ids = this.selectedFurniture();
+    if (!ids.length) return this.selectBoxes([id]);
+    if (ids.includes(id)) this.selectBoxes(ids.filter((x) => x !== id), this.selection()?.id);
+    else this.selectBoxes([...ids, id], id);
+  }
+
+  setPasteTarget(target: { x: number; z: number; standOn?: number } | null): void {
+    this.pasteTarget = target;
+  }
+
+  // --- Clipboard (furniture) ---
+
+  /** Copies the selected boxes. Returns false when no box is selected. */
+  copySelection(): boolean {
+    const clip = copyFurniture(this.room(), this.selectedFurniture());
+    if (!clip) return false;
+    this.clipboard.set(clip);
+    return true;
+  }
+
+  cutSelection(): void {
+    if (this.readOnly() || this.gestureStart || !this.copySelection()) return;
+    this.deleteSelectedObject();
+  }
+
+  /**
+   * Pastes the copied boxes as one undo step and selects them: centred under the pointer (on the box top there,
+   * if any) or, with the pointer outside the view, where they were copied from (nudged off the originals).
+   */
+  paste(): void {
+    const clip = this.clipboard();
+    if (!clip || this.readOnly() || this.gestureStart) return;
+    const doc = this.room();
+    const target = this.pasteTarget;
+    let at = target ?? clip.centre;
+    if (target) {
+      // Snap the first box's centre, so a snapped layout stays on the grid.
+      const first = clip.boxes[0].box;
+      const step = doc.snapStep;
+      at = { x: snap(at.x + first.x, step) - first.x, z: snap(at.z + first.z, step) - first.z };
+    }
+    const result = pasteFurniture(doc, clip, at, target?.standOn);
+    this.commit(doc, result.doc);
+    this.placement.set(null);
+    this.selectBoxes(result.ids);
   }
 
   // --- Higher-level actions ---
@@ -396,33 +476,34 @@ export class EditorStore {
   deleteSelectedObject(): void {
     const sel = this.selection();
     if (sel?.kind === 'furniture') {
-      if (this.apply((doc) => deleteFurniture(doc, sel.id))) this.selection.set(null);
+      if (this.apply((doc) => deleteFurnitureGroup(doc, selectedIds(sel)))) this.selection.set(null);
       return;
     }
     if (sel?.kind !== 'source' && sel?.kind !== 'receiver') return;
     if (this.apply((doc) => deleteObject(doc, sel.id))) this.selection.set(null);
   }
 
-  /** Turns the selected box around its centre (R / Shift+R). */
+  /** Turns the selected box around its centre, or a group around the centre of its plan (R / Shift+R). */
   rotateSelectedFurniture(deltaDeg: number): void {
-    const sel = this.selection();
-    if (sel?.kind !== 'furniture' || this.gestureStart) return;
-    this.apply((doc) => rotateFurniture(doc, sel.id, deltaDeg));
+    const ids = this.selectedFurniture();
+    if (!ids.length || this.gestureStart) return;
+    this.apply((doc) => rotateFurnitureGroup(doc, ids, deltaDeg));
   }
 
   /**
    * Drops a new source, receiver or furniture box at a floor position (placement mode, spec §4.4).
    * Sources and receivers placed over a box stand on its top.
    */
-  placeObject(kind: PlacementKind, x: number, z: number): void {
+  placeObject(kind: PlacementKind, x: number, z: number, standOn?: number): void {
     if (this.readOnly()) return;
     const doc = this.room();
+    const ground = standOn ?? standingY(doc, x, z);
     const result =
       kind === 'furniture'
-        ? placeFurniture(doc, x, z)
+        ? placeFurniture(doc, x, z, standOn)
         : kind === 'source'
-          ? addSource(doc, { x, y: airFloorY(doc, x, z) + DEFAULT_SOURCE_HEIGHT, z })
-          : addReceiver(doc, { x, y: airFloorY(doc, x, z) + DEFAULT_RECEIVER_HEIGHT, z });
+          ? addSource(doc, { x, y: ground + DEFAULT_SOURCE_HEIGHT, z })
+          : addReceiver(doc, { x, y: ground + DEFAULT_RECEIVER_HEIGHT, z });
     this.commit(doc, result.doc);
     this.placement.set(null);
     this.selection.set({ kind, id: result.id });

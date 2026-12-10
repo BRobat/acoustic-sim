@@ -1,4 +1,30 @@
-@if (box(); as b) {
+@if (group().length > 1) {
+  <section class="panel-section">
+    <h2 class="panel-title">{{ group().length }} boxes</h2>
+    <p class="text-xs text-slate-400">Shift+click a box to add it or take it out. Drag any of them to move them together; Alt+drag moves them up and down.</p>
+  </section>
+  <section class="panel-section">
+    <app-material-picker [materialId]="groupMaterial()" (selected)="setMaterial($event)" />
+    @if (mixedMaterials()) {
+      <p class="mt-1 text-xs text-slate-400">The boxes have different materials; picking one sets it on all of them.</p>
+    }
+  </section>
+  <section class="panel-section">
+    <span class="field-label">Turn together</span>
+    <div class="grid grid-cols-2 gap-2">
+      <button class="btn" (click)="store.rotateSelectedFurniture(-15)">−15° <kbd class="text-xs text-slate-400">⇧R</kbd></button>
+      <button class="btn" (click)="store.rotateSelectedFurniture(15)">+15° <kbd class="text-xs text-slate-400">R</kbd></button>
+    </div>
+    @if (problem(); as p) {
+      <p class="mt-2 rounded bg-red-950/60 px-2 py-1 text-xs text-red-300">{{ p }}</p>
+    }
+  </section>
+  <section class="panel-section grid grid-cols-2 gap-2">
+    <button class="btn" (click)="store.copySelection()">Copy <kbd class="text-xs text-slate-400">Ctrl+C</kbd></button>
+    <button class="btn" [disabled]="!store.clipboard()" (click)="store.paste()">Paste <kbd class="text-xs text-slate-400">Ctrl+V</kbd></button>
+    <button class="btn col-span-2" (click)="store.deleteSelectedObject()">Delete {{ group().length }} boxes <kbd class="text-xs text-slate-400">Del</kbd></button>
+  </section>
+} @else if (box(); as b) {
   <section class="panel-section">
     <h2 class="panel-title">Furniture box</h2>
     <label class="block">
@@ -11,9 +37,10 @@
   </section>
   <section class="panel-section">
     <span class="field-label">Position (m)</span>
-    <div class="grid grid-cols-2 gap-2">
+    <div class="grid grid-cols-3 gap-2">
       <app-number-field label="X" [value]="b.x" [step]="0.05" (commit)="set({ x: $event })" />
       <app-number-field label="Z" [value]="b.z" [step]="0.05" (commit)="set({ z: $event })" />
+      <app-number-field label="Elevation" [value]="b.elevation ?? 0" [step]="0.05" [min]="0" (commit)="set({ elevation: $event })" />
     </div>
     <span class="field-label mt-3">Size (m)</span>
     <div class="grid grid-cols-3 gap-2">
@@ -25,14 +52,24 @@
       <app-number-field label="Rotation" unit="°" [value]="b.yawDeg" [step]="5" (commit)="set({ yawDeg: $event })" />
     </div>
     @if (extent(); as e) {
-      <p class="mt-2 text-xs text-slate-400">Stands at {{ e.base.toFixed(2) }} m; top at {{ e.top.toFixed(2) }} m.</p>
+      <p class="mt-2 text-xs text-slate-400">
+        @if (e.bottom > e.base) {
+          Floor at {{ e.base.toFixed(2) }} m; bottom at {{ e.bottom.toFixed(2) }} m, top at {{ e.top.toFixed(2) }} m.
+        } @else {
+          Stands at {{ e.base.toFixed(2) }} m; top at {{ e.top.toFixed(2) }} m.
+        }
+      </p>
     }
     @if (problem(); as p) {
       <p class="mt-2 rounded bg-red-950/60 px-2 py-1 text-xs text-red-300">{{ p }}</p>
     }
-    <p class="mt-2 text-xs text-slate-400">Drag to move it on the floor; R / Shift+R turns it by 15°.</p>
+    <p class="mt-2 text-xs text-slate-400">
+      Drag to move it; Alt+drag lifts it. R / Shift+R turns it by 15°. Shift+click other boxes to select several.
+    </p>
   </section>
-  <section class="panel-section">
-    <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete box <kbd class="text-xs text-slate-400">Del</kbd></button>
+  <section class="panel-section grid grid-cols-2 gap-2">
+    <button class="btn" (click)="store.copySelection()">Copy <kbd class="text-xs text-slate-400">Ctrl+C</kbd></button>
+    <button class="btn" [disabled]="!store.clipboard()" (click)="store.paste()">Paste <kbd class="text-xs text-slate-400">Ctrl+V</kbd></button>
+    <button class="btn col-span-2" (click)="store.deleteSelectedObject()">Delete box <kbd class="text-xs text-slate-400">Del</kbd></button>
   </section>
 }

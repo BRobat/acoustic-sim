@@ -18,9 +18,8 @@ import {
   clearance,
   containsPoint,
   criticalPoints,
-  floorY,
-  footprintsOverlap,
-  furnitureAt,
+  boxContaining,
+  boxesCollide,
   furnitureExtent,
   hasPanels,
   leafAt,
@@ -340,7 +339,7 @@ function validatePlacement(
     ? containsPoint(doc, p)
     : pointInPolygon(p, doc.vertices) && !doc.holes.some((h) => pointInPolygon(p, h.vertices)) && p.y > 0 && p.y < doc.height;
   if (!inside) {
-    const box = onPlan(doc, p.x, p.z) && p.y > floorY(doc, p.x, p.z) ? furnitureAt(doc, p.x, p.z) : null;
+    const box = onPlan(doc, p.x, p.z) ? boxContaining(doc, p) : null;
     issues.push(issue('placement.outside_room', `${o.name} is ${box ? `inside ${box.name}` : 'outside the room'}`, [o.id]));
     return;
   }
@@ -365,8 +364,11 @@ function validateFurnitureShape(doc: RoomDoc, issues: Issue[]): boolean {
   }
   for (const f of doc.furniture) {
     const sizes = [f.width, f.depth, f.height];
+    const elevation = f.elevation ?? 0;
     const problem = ![f.x, f.z, f.yawDeg].every(Number.isFinite)
       ? `${f.name} needs a finite position and rotation`
+      : !(elevation >= 0 && elevation <= MAX_HEIGHT)
+        ? `${f.name} must be between 0 and ${MAX_HEIGHT} m above the floor`
       : !sizes.every((v) => v >= MIN_FURNITURE_SIZE - EPS)
         ? `${f.name} must be at least ${MIN_FURNITURE_SIZE} m in every direction`
         : !sizes.every((v) => v <= MAX_HEIGHT)
@@ -394,7 +396,7 @@ function validateFurniturePlacement(doc: RoomDoc, issues: Issue[]): void {
       return;
     }
     for (const other of boxes.slice(i + 1)) {
-      if (footprintsOverlap(f, other)) {
+      if (boxesCollide(doc, f, other)) {
         issues.push(issue('geometry.furniture_overlap', `${f.name} and ${other.name} overlap`, [f.id, other.id]));
       }
     }

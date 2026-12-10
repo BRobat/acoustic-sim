@@ -128,6 +128,8 @@ export interface Furniture {
   readonly depth: number;
   readonly height: number;
   readonly yawDeg: number;
+  /** Metres between the floor (under the footprint's highest point) and the box's bottom; absent = 0, standing on the floor. */
+  readonly elevation?: number;
 }
 
 /**
@@ -168,7 +170,15 @@ export type SelectionKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | '
 
 export interface Selection {
   readonly kind: SelectionKind;
+  /** The primary item (the one the panel shows when several boxes are selected). */
   readonly id: string;
+  /** Furniture only: every selected box, `id` included. Absent = just `id`. */
+  readonly ids?: readonly string[];
+}
+
+/** Every id a selection covers: the group of boxes, or the one item. */
+export function selectedIds(sel: Selection | null): readonly string[] {
+  return sel ? (sel.ids ?? [sel.id]) : [];
 }
 
 /** Returned by an operation that cannot be applied. */

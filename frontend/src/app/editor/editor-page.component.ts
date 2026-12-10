@@ -121,6 +121,18 @@ export class EditorPageComponent {
       if (editing) this.store.redo();
       return;
     }
+    // Copy, cut and paste furniture boxes; with no box selected the browser keeps the keys.
+    if (mod && (key === 'c' || key === 'x') && editing && this.store.selectedFurniture().length) {
+      e.preventDefault();
+      if (key === 'c') this.store.copySelection();
+      else this.store.cutSelection();
+      return;
+    }
+    if (mod && key === 'v' && editing && this.store.clipboard()) {
+      e.preventDefault();
+      this.store.paste();
+      return;
+    }
     if (mod || e.altKey) return;
 
     switch (key) {

@@ -55,6 +55,8 @@ const ISSUE = new Color(0xef4444);
 
 export interface SurfaceStyle {
   selectedId: string | null;
+  /** Every selected box (a group); includes `selectedId` when that is a box. */
+  selectedIds?: ReadonlySet<string>;
   hoverId: string | null;
   issueIds: ReadonlySet<string>;
   showCeiling: boolean;
@@ -248,7 +250,7 @@ export class RoomLayer {
     this.walls.set(surface.id, { mesh, outline, normal: new Vector3(n.x, 0, n.z), height: Math.max(height, EPS), cutaway });
   }
 
-  /** A box from its faces (sides and top); the group carries the pick tag. */
+  /** A box from its faces (sides, top, and the bottom of a floating box); the group carries the pick tag. */
   private addFurniture(id: string, faces: readonly ShapeSurface[], colour: string): void {
     if (!faces.length) return;
     const group = new Group();
@@ -256,7 +258,7 @@ export class RoomLayer {
     const material = new MeshStandardMaterial({ color: colour, roughness: 0.8, side: DoubleSide });
     const edges: number[] = [];
     for (const s of faces) {
-      const geom = s.normal.y > 0.5 ? fanGeometry(s.polygon) : verticalGeometry(s.polygon);
+      const geom = Math.abs(s.normal.y) > 0.5 ? fanGeometry(s.polygon) : verticalGeometry(s.polygon);
       group.add(new Mesh(geom, material));
       for (let i = 0; i < s.polygon.length; i++) {
         const p = s.polygon[i];
@@ -296,7 +298,7 @@ export class RoomLayer {
     this.style = style;
     const tint = (mat: MeshStandardMaterial, id: string) => {
       if (style.issueIds.has(id)) mat.emissive.copy(ISSUE).multiplyScalar(0.6);
-      else if (id === style.selectedId) mat.emissive.copy(ACCENT).multiplyScalar(0.35);
+      else if (id === style.selectedId || style.selectedIds?.has(id)) mat.emissive.copy(ACCENT).multiplyScalar(0.35);
       else if (id === style.hoverId) mat.emissive.copy(ACCENT).multiplyScalar(0.15);
       else mat.emissive.setRGB(0, 0, 0);
     };
@@ -324,7 +326,7 @@ export class RoomLayer {
     }
     for (const [id, f] of this.furniture) {
       tint(f.material, id);
-      f.outline.visible = id === style.selectedId;
+      f.outline.visible = id === style.selectedId || !!style.selectedIds?.has(id);
       f.material.transparent = style.faded;
       f.material.opacity = style.faded ? 0.5 : 1;
     }
@@ -367,6 +369,11 @@ export class RoomLayer {
   /** The floor meshes, for placing objects where the pointer meets the floor. */
   floorMeshes(): Object3D[] {
     return this.panels.filter((p) => p.tree === 'floor').map((p) => p.mesh);
+  }
+
+  /** The furniture boxes, for placing and pasting onto their tops. */
+  furnitureGroups(): Object3D[] {
+    return [...this.furniture.values()].map((f) => f.group);
   }
 
   private clear(): void {

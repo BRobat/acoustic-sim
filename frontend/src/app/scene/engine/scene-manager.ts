@@ -12,7 +12,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { bounds, leafAt, leaves, panelY } from '../../editor/room-model';
+import { bounds, leafAt, leaves, panelY, selectedIds } from '../../editor/room-model';
 import { SceneInteraction } from './interaction';
 import { ObjectsLayer } from './objects.layer';
 import { HeatmapLayer } from './results/heatmap.layer';
@@ -303,6 +303,7 @@ export class SceneManager {
     const style = { selectedId: sel?.id ?? null, hoverId: this.hover, issueIds: v.issueIds };
     this.roomLayer.applyStyle({
       ...style,
+      selectedIds: new Set(sel?.kind === 'furniture' ? selectedIds(sel) : []),
       showCeiling: v.showCeiling,
       faded: v.mode === 'results',
       showCorners: editable,

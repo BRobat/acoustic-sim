@@ -17,7 +17,7 @@ import {
   SpriteMaterial,
   Vector2,
 } from 'three';
-import { Receiver, RoomDoc, Source, airFloorY, floorY } from '../../editor/room-model';
+import { Receiver, RoomDoc, Source, standingY } from '../../editor/room-model';
 import { PickKind } from './picking';
 
 const SOURCE_COLOUR = new Color(0xf59e0b);
@@ -131,9 +131,8 @@ export class ObjectsLayer {
     e.group.position.set(o.position.x, o.position.y, o.position.z);
     if (e.aim && kind === 'source') setAim(e.aim, (o as Source).yawDeg, (o as Source).pitchDeg);
     const pos = e.stem.geometry.getAttribute('position');
-    // The stem drops to the floor under the object; it stops on a box top when the object is above one.
-    const air = airFloorY(doc, o.position.x, o.position.z);
-    const ground = air < o.position.y ? air : floorY(doc, o.position.x, o.position.z);
+    // The stem drops to the floor under the object, or to the top of the box it is above.
+    const ground = standingY(doc, o.position.x, o.position.z, o.position.y);
     pos.setY(0, ground - o.position.y);
     pos.needsUpdate = true;
     e.stem.geometry.computeBoundingSphere();

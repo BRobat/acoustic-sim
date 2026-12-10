@@ -115,7 +115,7 @@ export function onPlan(doc: RoomDoc, x: number, z: number): boolean {
 
 /** In the air: inside the plan, strictly between the floor and the ceiling, and not inside a box. */
 export function containsPoint(doc: RoomDoc, p: Vec3): boolean {
-  return onPlan(doc, p.x, p.z) && p.y > airFloorY(doc, p.x, p.z) && p.y < ceilingY(doc, p.x, p.z);
+  return onPlan(doc, p.x, p.z) && p.y > floorY(doc, p.x, p.z) && p.y < ceilingY(doc, p.x, p.z) && !boxContaining(doc, p);
 }
 
 /** Which tree (floor or ceiling) holds a node id, or null. */
@@ -602,6 +602,7 @@ export function roomShape(doc: RoomDoc): RoomShape {
     surfaces.push(...box.surfaces);
     volume -= box.volume;
   }
+  hideContacts(doc, surfaces);
   const ys = (kind: ShapeKind) => surfaces.filter((s) => s.kind === kind).flatMap((s) => s.polygon.map((p) => p.y));
   const floorYs = ys('floor');
   const ceilingYs = ys('ceiling');
@@ -722,14 +723,59 @@ export function isAngled(f: Furniture): boolean {
   return r > 1e-9 && r < 90 - 1e-9;
 }
 
-/** The box's base (highest floor point under the footprint) and top (base + height). */
-export function furnitureExtent(doc: RoomDoc, f: Furniture): { base: number; top: number } {
+/** Does the box float (elevation > 0), with air underneath and a bottom face? */
+export function floats(f: Furniture): boolean {
+  return (f.elevation ?? 0) > 0;
+}
+
+/**
+ * The box's base (highest floor point under the footprint), bottom (base + elevation) and top (bottom + height).
+ */
+export function furnitureExtent(doc: RoomDoc, f: Furniture): { base: number; bottom: number; top: number } {
   let base = -Infinity;
   for (const r of regions(doc.floor, [footprint(f)])) {
     for (const ring of r.rings) for (const p of ring) base = Math.max(base, panelY(r.leaf, 0, p.x, p.z));
   }
   if (base === -Infinity) base = floorY(doc, f.x, f.z);
-  return { base, top: base + f.height };
+  const bottom = base + Math.max(0, f.elevation ?? 0);
+  return { base, bottom, top: bottom + f.height };
+}
+
+/** The solid y ranges of the column at (x, z), lowest first: a grounded box starts at the floor. */
+export function solidIntervals(doc: RoomDoc, x: number, z: number): { low: number; high: number; box: Furniture }[] {
+  if (!doc.furniture.length) return [];
+  const floor = floorY(doc, x, z);
+  const list: { low: number; high: number; box: Furniture }[] = [];
+  for (const f of doc.furniture) {
+    if (!boxCovers(f, x, z)) continue;
+    const { bottom, top } = furnitureExtent(doc, f);
+    list.push({ low: floats(f) ? bottom : Math.min(floor, bottom), high: top, box: f });
+  }
+  return list.sort((a, b) => a.low - b.low);
+}
+
+/** The box whose inside holds `p` (strictly between its bottom and top), or null. */
+export function boxContaining(doc: RoomDoc, p: Vec3): Furniture | null {
+  return solidIntervals(doc, p.x, p.z).find((s) => p.y > s.low && p.y < s.high)?.box ?? null;
+}
+
+/**
+ * The highest solid surface at (x, z) no higher than `below`: a box top or the floor. Things placed there stand on it.
+ */
+export function standingY(doc: RoomDoc, x: number, z: number, below = Infinity): number {
+  let y = floorY(doc, x, z);
+  for (const s of solidIntervals(doc, x, z)) if (s.high <= below) y = Math.max(y, s.high);
+  return y;
+}
+
+/** Do the two boxes share some space: footprints and heights both overlap by more than `eps`? */
+export function boxesCollide(doc: RoomDoc, a: Furniture, b: Furniture, eps = 1e-6): boolean {
+  if (!footprintsOverlap(a, b, eps)) return false;
+  const ea = furnitureExtent(doc, a);
+  const eb = furnitureExtent(doc, b);
+  const aLow = floats(a) ? ea.bottom : -Infinity; // a grounded box fills down to the floor
+  const bLow = floats(b) ? eb.bottom : -Infinity;
+  return Math.min(ea.top, eb.top) - Math.max(aLow, bLow) > eps;
 }
 
 /** The lowest ceiling point over the footprint. */
@@ -739,18 +785,6 @@ export function ceilingOver(doc: RoomDoc, f: Furniture): number {
     for (const ring of r.rings) for (const p of ring) low = Math.min(low, panelY(r.leaf, doc.height, p.x, p.z));
   }
   return low === Infinity ? ceilingY(doc, f.x, f.z) : low;
-}
-
-/** The box whose footprint covers (x, z), or null. */
-export function furnitureAt(doc: RoomDoc, x: number, z: number): Furniture | null {
-  return doc.furniture.find((f) => boxCovers(f, x, z)) ?? null;
-}
-
-/** The lowest point of the air at (x, z): the top of a box standing there, otherwise the floor. */
-export function airFloorY(doc: RoomDoc, x: number, z: number): number {
-  const floor = floorY(doc, x, z);
-  const f = doc.furniture.length ? furnitureAt(doc, x, z) : null;
-  return f ? Math.max(floor, furnitureExtent(doc, f).top) : floor;
 }
 
 /** Do the two footprints overlap by more than `eps` (separating axes)? Touching ones don't. */
@@ -797,15 +831,26 @@ export function segmentEntersBox(f: Furniture, a: P2, b: P2, eps = 1e-6): boolea
   return (t1 - t0) * Math.hypot(b.x - a.x, b.z - a.z) > eps;
 }
 
-/** A box's four sides (facing out, from the floor up to its top) and its top, with the air volume it takes. */
+/**
+ * A box's four sides (facing out; down to the floor, or to its bottom when it floats), its top, and when floating its
+ * bottom, with the air volume it takes.
+ */
 function boxSurfaces(doc: RoomDoc, f: Furniture, floorCuts: readonly CutLine[]): { surfaces: ShapeSurface[]; volume: number } {
-  const { top } = furnitureExtent(doc, f);
+  const { bottom, top } = furnitureExtent(doc, f);
+  const floating = floats(f);
   const ring = footprint(f);
   const surfaces: ShapeSurface[] = [];
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i];
     const b = ring[(i + 1) % ring.length];
-    const polygon = wallPolygon(doc, a, b, floorCuts, top);
+    const polygon = floating
+      ? [
+          { x: a.x, y: bottom, z: a.z },
+          { x: b.x, y: bottom, z: b.z },
+          { x: b.x, y: top, z: b.z },
+          { x: a.x, y: top, z: a.z },
+        ]
+      : wallPolygon(doc, a, b, floorCuts, top);
     if (polygon.length < 3) continue;
     const area = polygonArea3(polygon);
     if (area < TINY) continue;
@@ -834,6 +879,21 @@ function boxSurfaces(doc: RoomDoc, f: Furniture, floorCuts: readonly CutLine[]):
       boxOf: f.id,
     });
   }
+  if (floating) {
+    if (area >= TINY) {
+      surfaces.push({
+        id: `${f.id}:bottom`,
+        kind: 'furniture',
+        materialId: f.materialId,
+        polygon: ring.map((p) => ({ x: p.x, y: bottom, z: p.z })),
+        holes: [],
+        normal: { x: 0, y: -1, z: 0 },
+        area,
+        boxOf: f.id,
+      });
+    }
+    return { surfaces, volume: area * f.height };
+  }
   let floorIntegral = 0;
   for (const r of regions(doc.floor, [ring])) {
     for (const rr of r.rings) {
@@ -844,6 +904,51 @@ function boxSurfaces(doc: RoomDoc, f: Furniture, floorCuts: readonly CutLine[]):
     }
   }
   return { surfaces, volume: top * area - floorIntegral };
+}
+
+/**
+ * Where a box rests on another, the lower top and the upper bottom touch with no air between them. A face wholly
+ * inside the other is dropped and cut out of the other as a hole (both go when they are the same); faces that only
+ * partly touch are kept. Mirrors the backend's RoomShape.HideContacts.
+ */
+function hideContacts(doc: RoomDoc, surfaces: ShapeSurface[]): void {
+  const eps = 1e-6;
+  const byId = new Map(surfaces.filter((s) => s.kind === 'furniture').map((s) => [s.id, s]));
+  const drop = new Set<string>();
+  const holes = new Map<string, Vec3[][]>();
+  const hole = (id: string, ring: readonly Vec3[]) => holes.set(id, [...(holes.get(id) ?? []), [...ring]]);
+  for (const lower of doc.furniture) {
+    for (const upper of doc.furniture) {
+      if (lower === upper || !floats(upper)) continue;
+      const top = byId.get(`${lower.id}:top`);
+      const bottom = byId.get(`${upper.id}:bottom`);
+      if (!top || !bottom || Math.abs(top.polygon[0].y - bottom.polygon[0].y) > eps) continue;
+      const bottomInside = bottom.polygon.every((p) => boxCovers(lower, p.x, p.z, eps));
+      const topInside = top.polygon.every((p) => boxCovers(upper, p.x, p.z, eps));
+      if (bottomInside && topInside) {
+        drop.add(top.id);
+        drop.add(bottom.id);
+      } else if (bottomInside) {
+        drop.add(bottom.id);
+        hole(top.id, bottom.polygon);
+      } else if (topInside) {
+        drop.add(top.id);
+        hole(bottom.id, top.polygon);
+      }
+    }
+  }
+  for (let i = surfaces.length - 1; i >= 0; i--) {
+    const s = surfaces[i];
+    if (drop.has(s.id)) {
+      surfaces.splice(i, 1);
+      continue;
+    }
+    const cut = holes.get(s.id);
+    if (!cut) continue;
+    const area = s.area - cut.reduce((sum, r) => sum + polygonArea3(r), 0);
+    if (area < TINY) surfaces.splice(i, 1);
+    else surfaces[i] = { ...s, holes: [...s.holes, ...cut], area };
+  }
 }
 
 function ringCentroid(r: readonly P2[], signedArea: number): P2 {
