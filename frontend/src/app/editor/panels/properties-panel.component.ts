@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { canMergePanels } from '../room-model';
 import { EditorStore } from '../editor.store';
 import { CornerPanelComponent } from './corner-panel.component';
+import { FurniturePanelComponent } from './furniture-panel.component';
 import { ReceiverPanelComponent } from './receiver-panel.component';
 import { SourcePanelComponent } from './source-panel.component';
 import { RoomPanelComponent } from './room-panel.component';
@@ -10,7 +11,14 @@ import { SurfacePanelComponent } from './surface-panel.component';
 /** The Edit-mode side panel: properties of the selected item, or the room. */
 @Component({
   selector: 'app-properties-panel',
-  imports: [SurfacePanelComponent, SourcePanelComponent, ReceiverPanelComponent, RoomPanelComponent, CornerPanelComponent],
+  imports: [
+    SurfacePanelComponent,
+    SourcePanelComponent,
+    ReceiverPanelComponent,
+    RoomPanelComponent,
+    CornerPanelComponent,
+    FurniturePanelComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './properties-panel.component.html',
   styleUrl: './properties-panel.component.css',

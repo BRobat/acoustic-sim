@@ -132,6 +132,9 @@ export class EditorPageComponent {
       case 'f':
         this.viewport().frameRoom();
         return;
+      case 'r':
+        if (editing && this.store.selection()?.kind === 'furniture') this.store.rotateSelectedFurniture(e.shiftKey ? -15 : 15);
+        return;
       case 's':
         if (editing) {
           const kind = this.store.selection()?.kind;

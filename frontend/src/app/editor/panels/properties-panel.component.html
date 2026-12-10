@@ -34,6 +34,9 @@
   @case ('corner') {
     <app-corner-panel [id]="sel!.id" />
   }
+  @case ('furniture') {
+    <app-furniture-panel [id]="sel!.id" />
+  }
   @default {
     <app-room-panel />
   }

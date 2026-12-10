@@ -20,6 +20,8 @@ import {
   setPanelHeight,
   setPanelTilt,
   moveCorner,
+  moveFurniture,
+  furnitureExtent,
   moveObject,
   moveWall,
   snap,
@@ -92,6 +94,18 @@ interface SeamDrag {
   moved: boolean;
 }
 
+/** Dragging the selected furniture box across the floor. */
+interface FurnitureDrag {
+  kind: 'furniture';
+  pointerId: number;
+  id: string;
+  original: RoomDoc;
+  plane: Plane;
+  /** Box centre minus the plane hit, so the box doesn't jump to the pointer. */
+  offset: Vector3;
+  moved: boolean;
+}
+
 interface PendingClick {
   kind: 'click';
   x: number;
@@ -99,7 +113,7 @@ interface PendingClick {
   hit: PickHit | null;
 }
 
-type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PanelDrag | SeamDrag | PendingClick;
+type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PanelDrag | SeamDrag | FurnitureDrag | PendingClick;
 
 const MAX_DRAG_TILT_DEG = 60;
 
@@ -137,7 +151,7 @@ export class SceneInteraction {
 
   get dragging(): boolean {
     const k = this.state.kind;
-    return k === 'wall' || k === 'object' || k === 'corner' || k === 'panel' || k === 'seam';
+    return k === 'wall' || k === 'object' || k === 'corner' || k === 'panel' || k === 'seam' || k === 'furniture';
   }
 
   /** Esc during a drag: put everything back. */
@@ -212,6 +226,8 @@ export class SceneInteraction {
       this.startWallDrag(e, hit);
     } else if (hit && sel && hit.id === sel.id && (hit.kind === 'source' || hit.kind === 'receiver')) {
       this.startObjectDrag(e, hit.id);
+    } else if (hit && sel && hit.id === sel.id && hit.kind === 'furniture') {
+      this.startFurnitureDrag(e, hit.id);
     } else {
       this.state = { kind: 'click', x: e.clientX, y: e.clientY, hit };
       return;
@@ -364,6 +380,36 @@ export class SceneInteraction {
     this.editor.preview(next);
   }
 
+  private startFurnitureDrag(e: PointerEvent, id: string): void {
+    const doc = this.editor.room();
+    const box = doc.furniture.find((f) => f.id === id);
+    if (!box) return;
+    const plane = new Plane(UP, -furnitureExtent(doc, box).base);
+    const hit = this.rayPlane(e, plane);
+    if (!hit) return;
+    this.editor.beginGesture();
+    this.state = {
+      kind: 'furniture',
+      pointerId: e.pointerId,
+      id,
+      original: doc,
+      plane,
+      offset: new Vector3(box.x - hit.x, 0, box.z - hit.z),
+      moved: false,
+    };
+  }
+
+  private moveFurnitureDrag(e: PointerEvent, s: FurnitureDrag): void {
+    const p = this.rayPlane(e, s.plane);
+    if (!p) return;
+    const step = s.original.snapStep;
+    const target = p.add(s.offset);
+    const next = moveFurniture(s.original, s.id, { x: snap(target.x, step), z: snap(target.z, step) });
+    if (isRejection(next)) return;
+    s.moved = next !== s.original;
+    this.editor.preview(next);
+  }
+
   private objectPosition(doc: RoomDoc, id: string): Vec3 | null {
     return (doc.sources.find((s) => s.id === id) ?? doc.receivers.find((r) => r.id === id))?.position ?? null;
   }
@@ -404,6 +450,7 @@ export class SceneInteraction {
     if (s.kind === 'corner') return this.moveCornerDrag(e, s);
     if (s.kind === 'panel') return this.movePanelDrag(e, s);
     if (s.kind === 'seam') return this.moveSeamDrag(e, s);
+    if (s.kind === 'furniture') return this.moveFurnitureDrag(e, s);
     if (e.buttons === 0) this.updateHover(e);
   };
 
@@ -464,7 +511,7 @@ export class SceneInteraction {
       if (s.moved) this.editor.endGesture();
       else this.editor.cancelGesture();
       this.endDrag(e.pointerId);
-    } else if (s.kind === 'panel' || s.kind === 'seam') {
+    } else if (s.kind === 'panel' || s.kind === 'seam' || s.kind === 'furniture') {
       if (s.moved) this.editor.endGesture();
       else this.editor.cancelGesture();
       this.endDrag(e.pointerId);
@@ -535,7 +582,7 @@ export class SceneInteraction {
       cursor = selected ? 'ns-resize' : 'pointer';
     } else if (hit?.kind === 'seam') {
       cursor = selected ? 'move' : 'pointer';
-    } else if (hit?.kind === 'source' || hit?.kind === 'receiver') {
+    } else if (hit?.kind === 'source' || hit?.kind === 'receiver' || hit?.kind === 'furniture') {
       cursor = selected ? 'move' : 'pointer';
     } else if (hit) {
       cursor = 'pointer';

@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { DEFAULT_ROOM_MATERIALS } from '../core/api/built-in-materials';
+import { DEFAULT_FURNITURE_MATERIAL, DEFAULT_ROOM_MATERIALS } from '../core/api/built-in-materials';
 import { MaterialsStore } from '../core/materials.store';
 import { ToastService } from '../core/ui/toast.service';
 import type { EditorMode, PlacementKind } from './editor-types';
@@ -13,6 +13,11 @@ import {
   Selection,
   SliceLinks,
   addReceiver,
+  addFurniture,
+  airFloorY,
+  deleteFurniture,
+  fitFurniture,
+  rotateFurniture,
   P2,
   addSource,
   createDefaultRoom,
@@ -21,7 +26,6 @@ import {
   dropLinks,
   hasVertex,
   hasWall,
-  floorY,
   panelTreeOf,
   isSplit,
   leaves,
@@ -43,6 +47,12 @@ import {
 } from './room-model';
 
 export type { EditorMode, PlacementKind } from './editor-types';
+
+/** A new box at (x, z), nudged off any wall or box it would run into. */
+function placeFurniture(doc: RoomDoc, x: number, z: number): { doc: RoomDoc; id: string } {
+  const added = addFurniture(doc, { x, z }, DEFAULT_FURNITURE_MATERIAL);
+  return { doc: fitFurniture(added.doc, added.id), id: added.id };
+}
 
 export const HISTORY_LIMIT = 100;
 
@@ -66,6 +76,8 @@ function selectionExists(doc: RoomDoc, sel: Selection): boolean {
       return doc.receivers.some((r) => r.id === sel.id);
     case 'corner':
       return hasVertex(doc, sel.id);
+    case 'furniture':
+      return doc.furniture.some((f) => f.id === sel.id);
   }
 }
 
@@ -383,18 +395,34 @@ export class EditorStore {
 
   deleteSelectedObject(): void {
     const sel = this.selection();
+    if (sel?.kind === 'furniture') {
+      if (this.apply((doc) => deleteFurniture(doc, sel.id))) this.selection.set(null);
+      return;
+    }
     if (sel?.kind !== 'source' && sel?.kind !== 'receiver') return;
     if (this.apply((doc) => deleteObject(doc, sel.id))) this.selection.set(null);
   }
 
-  /** Drops a new source or receiver at a floor position (placement mode, spec §4.4). */
+  /** Turns the selected box around its centre (R / Shift+R). */
+  rotateSelectedFurniture(deltaDeg: number): void {
+    const sel = this.selection();
+    if (sel?.kind !== 'furniture' || this.gestureStart) return;
+    this.apply((doc) => rotateFurniture(doc, sel.id, deltaDeg));
+  }
+
+  /**
+   * Drops a new source, receiver or furniture box at a floor position (placement mode, spec §4.4).
+   * Sources and receivers placed over a box stand on its top.
+   */
   placeObject(kind: PlacementKind, x: number, z: number): void {
     if (this.readOnly()) return;
     const doc = this.room();
     const result =
-      kind === 'source'
-        ? addSource(doc, { x, y: floorY(doc, x, z) + DEFAULT_SOURCE_HEIGHT, z })
-        : addReceiver(doc, { x, y: floorY(doc, x, z) + DEFAULT_RECEIVER_HEIGHT, z });
+      kind === 'furniture'
+        ? placeFurniture(doc, x, z)
+        : kind === 'source'
+          ? addSource(doc, { x, y: airFloorY(doc, x, z) + DEFAULT_SOURCE_HEIGHT, z })
+          : addReceiver(doc, { x, y: airFloorY(doc, x, z) + DEFAULT_RECEIVER_HEIGHT, z });
     this.commit(doc, result.doc);
     this.placement.set(null);
     this.selection.set({ kind, id: result.id });

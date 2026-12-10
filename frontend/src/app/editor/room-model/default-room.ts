@@ -26,6 +26,7 @@ export function createDefaultRoom(opts: DefaultRoomOptions): RoomDoc {
     floor: { id: id(), materialId: opts.floorMaterialId },
     ceiling: { id: id(), materialId: opts.ceilingMaterialId },
     panels: [],
+    furniture: [],
     sources: [
       {
         id: id(),

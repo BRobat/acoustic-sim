@@ -13,12 +13,33 @@ import {
 import { MIN_CORNERS, allLoops } from './loops';
 import { EPS, onGrid } from './grid';
 import { MAX_HEIGHT, MIN_HEIGHT } from './room-props';
-import { clearance, containsPoint, criticalPoints, hasPanels, leafAt, leaves, nodes, roomShape, RoomShape } from './panel-layout';
+import {
+  ceilingOver,
+  clearance,
+  containsPoint,
+  criticalPoints,
+  floorY,
+  footprintsOverlap,
+  furnitureAt,
+  furnitureExtent,
+  hasPanels,
+  leafAt,
+  leaves,
+  nodes,
+  onPlan,
+  roomShape,
+  RoomShape,
+  segmentEntersBox,
+} from './panel-layout';
 import { MAX_TILT_DEG } from './panels';
 import { Issue, MIN_SURFACE_CLEARANCE, PanelNode, RoomDoc, Vec3, WallLoop, isSplit } from './types';
 
 /** At most this many panels per floor or ceiling (BE MaxPanelsPerTree). */
 export const MAX_PANELS_PER_TREE = 64;
+
+/** Furniture: the smallest box side and the most boxes per room (BE MinFurnitureSize, MaxFurniture). */
+export const MIN_FURNITURE_SIZE = 0.05;
+export const MAX_FURNITURE = 200;
 
 /** The parts of a material needed for checks M1/M2. */
 export interface MaterialInfo {
@@ -52,14 +73,21 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
   const panelsOk = validatePanels(doc, doc.floor, 'floor', issues) && validatePanels(doc, doc.ceiling, 'ceiling', issues);
   if (geometryOk && panelsOk && !issues.some((i) => i.code.startsWith('geometry.'))) validateHeadroom(doc, issues);
 
+  // Furniture: each box on its own, then where it stands once the room itself is sound.
+  const furnitureOk = validateFurnitureShape(doc, issues);
+  if (geometryOk && panelsOk && furnitureOk && !issues.some((i) => i.code.startsWith('geometry.'))) {
+    validateFurniturePlacement(doc, issues);
+  }
+
   // G9: panels
   if (doc.panels.length > 0) {
     issues.push(issue('geometry.panels_not_supported', 'Free-standing panels are not supported yet', []));
   }
 
   // S1: placement
-  if (geometryOk && panelsOk && !issues.some((i) => i.code === 'geometry.headroom')) {
-    const shape = hasPanels(doc) ? roomShape(doc) : null;
+  const furnitureBad = issues.some((i) => i.code.startsWith('geometry.') && i.code.includes('furniture'));
+  if (geometryOk && panelsOk && !furnitureBad && !issues.some((i) => i.code === 'geometry.headroom')) {
+    const shape = hasPanels(doc) || doc.furniture.length ? roomShape(doc) : null;
     for (const o of [...doc.sources, ...doc.receivers]) validatePlacement(doc, shape, o, issues);
   }
 
@@ -95,7 +123,7 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
   // M1/M2: materials
   if (materials) {
     const byId = new Map(materials.map((m) => [m.id, m]));
-    const surfaces = [...allLoops(doc).flatMap((l) => l.walls), ...leaves(doc.floor), ...leaves(doc.ceiling)];
+    const surfaces = [...allLoops(doc).flatMap((l) => l.walls), ...leaves(doc.floor), ...leaves(doc.ceiling), ...doc.furniture];
     const missing = surfaces.filter((s) => !byId.has(s.materialId));
     if (missing.length) {
       issues.push(issue('material.not_found', 'Some surfaces use an unknown material', missing.map((s) => s.id)));
@@ -312,7 +340,8 @@ function validatePlacement(
     ? containsPoint(doc, p)
     : pointInPolygon(p, doc.vertices) && !doc.holes.some((h) => pointInPolygon(p, h.vertices)) && p.y > 0 && p.y < doc.height;
   if (!inside) {
-    issues.push(issue('placement.outside_room', `${o.name} is outside the room`, [o.id]));
+    const box = onPlan(doc, p.x, p.z) && p.y > floorY(doc, p.x, p.z) ? furnitureAt(doc, p.x, p.z) : null;
+    issues.push(issue('placement.outside_room', `${o.name} is ${box ? `inside ${box.name}` : 'outside the room'}`, [o.id]));
     return;
   }
   const gap = shape
@@ -325,4 +354,56 @@ function validatePlacement(
       ]),
     );
   }
+}
+
+/** Each box on its own: finite numbers, sides of at least MIN_FURNITURE_SIZE, a material. */
+function validateFurnitureShape(doc: RoomDoc, issues: Issue[]): boolean {
+  let ok = true;
+  if (doc.furniture.length > MAX_FURNITURE) {
+    issues.push(issue('geometry.invalid_furniture', `The room has ${doc.furniture.length} boxes (at most ${MAX_FURNITURE})`, []));
+    ok = false;
+  }
+  for (const f of doc.furniture) {
+    const sizes = [f.width, f.depth, f.height];
+    const problem = ![f.x, f.z, f.yawDeg].every(Number.isFinite)
+      ? `${f.name} needs a finite position and rotation`
+      : !sizes.every((v) => v >= MIN_FURNITURE_SIZE - EPS)
+        ? `${f.name} must be at least ${MIN_FURNITURE_SIZE} m in every direction`
+        : !sizes.every((v) => v <= MAX_HEIGHT)
+          ? `${f.name} must be at most ${MAX_HEIGHT} m in every direction`
+          : !f.materialId
+            ? `${f.name} has no material`
+            : null;
+    if (problem) {
+      issues.push(issue('geometry.invalid_furniture', problem, [f.id]));
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+/** Boxes stand inside the room (touching walls is fine), don't overlap each other and stay below the ceiling. */
+function validateFurniturePlacement(doc: RoomDoc, issues: Issue[]): void {
+  const boxes = doc.furniture;
+  boxes.forEach((f, i) => {
+    const crossed = allLoops(doc).flatMap((l) =>
+      l.walls.filter((_, k) => segmentEntersBox(f, l.vertices[k], l.vertices[(k + 1) % l.vertices.length])).map((w) => w.id),
+    );
+    if (crossed.length || !onPlan(doc, f.x, f.z)) {
+      issues.push(issue('geometry.furniture_outside', `${f.name} must stand inside the room, clear of walls and columns`, [f.id, ...crossed]));
+      return;
+    }
+    for (const other of boxes.slice(i + 1)) {
+      if (footprintsOverlap(f, other)) {
+        issues.push(issue('geometry.furniture_overlap', `${f.name} and ${other.name} overlap`, [f.id, other.id]));
+      }
+    }
+    const { top } = furnitureExtent(doc, f);
+    const ceiling = ceilingOver(doc, f);
+    if (top > ceiling - EPS) {
+      issues.push(
+        issue('geometry.furniture_ceiling', `${f.name} reaches ${fmt(top)} m but the ceiling above it is at ${fmt(ceiling)} m`, [f.id]),
+      );
+    }
+  });
 }

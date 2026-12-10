@@ -1,0 +1,38 @@
+@if (box(); as b) {
+  <section class="panel-section">
+    <h2 class="panel-title">Furniture box</h2>
+    <label class="block">
+      <span class="field-label">Name</span>
+      <input class="input" [value]="b.name" (change)="rename($any($event.target).value)" />
+    </label>
+  </section>
+  <section class="panel-section">
+    <app-material-picker [materialId]="b.materialId" (selected)="setMaterial($event)" />
+  </section>
+  <section class="panel-section">
+    <span class="field-label">Position (m)</span>
+    <div class="grid grid-cols-2 gap-2">
+      <app-number-field label="X" [value]="b.x" [step]="0.05" (commit)="set({ x: $event })" />
+      <app-number-field label="Z" [value]="b.z" [step]="0.05" (commit)="set({ z: $event })" />
+    </div>
+    <span class="field-label mt-3">Size (m)</span>
+    <div class="grid grid-cols-3 gap-2">
+      <app-number-field label="Width" [value]="b.width" [step]="0.05" [min]="minSize" (commit)="set({ width: $event })" />
+      <app-number-field label="Depth" [value]="b.depth" [step]="0.05" [min]="minSize" (commit)="set({ depth: $event })" />
+      <app-number-field label="Height" [value]="b.height" [step]="0.05" [min]="minSize" (commit)="set({ height: $event })" />
+    </div>
+    <div class="mt-3">
+      <app-number-field label="Rotation" unit="°" [value]="b.yawDeg" [step]="5" (commit)="set({ yawDeg: $event })" />
+    </div>
+    @if (extent(); as e) {
+      <p class="mt-2 text-xs text-slate-400">Stands at {{ e.base.toFixed(2) }} m; top at {{ e.top.toFixed(2) }} m.</p>
+    }
+    @if (problem(); as p) {
+      <p class="mt-2 rounded bg-red-950/60 px-2 py-1 text-xs text-red-300">{{ p }}</p>
+    }
+    <p class="mt-2 text-xs text-slate-400">Drag to move it on the floor; R / Shift+R turns it by 15°.</p>
+  </section>
+  <section class="panel-section">
+    <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete box <kbd class="text-xs text-slate-400">Del</kbd></button>
+  </section>
+}

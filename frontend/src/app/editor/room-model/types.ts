@@ -113,6 +113,24 @@ export interface HeatmapSettings {
 }
 
 /**
+ * A piece of furniture (BE schema v4): a solid box standing on the floor. (x, z) is the centre of its
+ * footprint; `width` runs along its own x axis and `depth` along its own z axis, both turned by `yawDeg`
+ * (from +X towards +Z, like a source's yaw). It rests on the highest floor point under its footprint and
+ * is `height` tall from there; its sides reach down to the floor. One material covers the top and sides.
+ */
+export interface Furniture {
+  readonly id: string;
+  readonly name: string;
+  readonly materialId: string;
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+  readonly height: number;
+  readonly yawDeg: number;
+}
+
+/**
  * A closed loop of walls: `walls[i]` runs from `vertices[i]` to `vertices[(i + 1) % n]`.
  * The outer loop is counter-clockwise; holes (columns, spec §3.9) are clockwise, so the
  * room's air is always on the left of every wall and its outward normal points right.
@@ -123,8 +141,8 @@ export interface WallLoop {
 }
 
 export interface RoomDoc {
-  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels; the serializer picks the lowest that fits. */
-  readonly schemaVersion: 1 | 2 | 3;
+  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels, 4 with furniture; the serializer picks the lowest that fits. */
+  readonly schemaVersion: 1 | 2 | 3 | 4;
   readonly height: number;
   readonly snapStep: number;
   /** The outer loop. */
@@ -137,6 +155,8 @@ export interface RoomDoc {
   readonly ceiling: PanelNode;
   /** Reserved for free-standing panels; must be empty in v1. */
   readonly panels: readonly unknown[];
+  /** Boxes standing in the room. Empty for most rooms. */
+  readonly furniture: readonly Furniture[];
   readonly sources: readonly Source[];
   readonly receivers: readonly Receiver[];
   readonly environment: Environment;
@@ -144,7 +164,7 @@ export interface RoomDoc {
 }
 
 /** `floor`/`ceiling` select a panel (leaf); `seam` selects a cut between panels (a split's id). */
-export type SelectionKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner';
+export type SelectionKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner' | 'furniture';
 
 export interface Selection {
   readonly kind: SelectionKind;

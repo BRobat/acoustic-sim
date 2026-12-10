@@ -280,7 +280,8 @@ export class SceneManager {
     const last = this.lastRoom;
     if (doc !== last || v.materials !== this.lastMaterials) {
       if (!last || doc.walls !== last.walls || doc.vertices !== last.vertices || doc.holes !== last.holes || doc.height !== last.height ||
-          doc.floor !== last.floor || doc.ceiling !== last.ceiling || v.materials !== this.lastMaterials) {
+          doc.floor !== last.floor || doc.ceiling !== last.ceiling || doc.furniture !== last.furniture ||
+          v.materials !== this.lastMaterials) {
         this.roomLayer.build(doc, v.materialColour);
       }
       this.objectsLayer.update(doc);
