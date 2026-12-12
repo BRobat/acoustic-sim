@@ -1,0 +1,25 @@
+{
+  "name": "Uniform shoebox, high absorption",
+  "description": "5 x 4 x 2.5 m room, alpha = 0.50 everywhere, no air absorption. Eyring is well below Sabine here.",
+  "handCalculation": [
+    "V = 50 m3, S = 85 m2 (see case 01)",
+    "A = 0.50 * 85 = 42.5 m2",
+    "Sabine: T = 8.05 / 42.5 = 0.189412 s",
+    "Eyring: -85 ln(0.5) = 85 * 0.6931472 = 58.917511; T = 8.05 / 58.917511 = 0.136632 s",
+    "Check: Eyring / Sabine = 0.5 / ln 2 = 0.721348"
+  ],
+  "input": {
+    "volume": 50,
+    "surfaces": [
+      { "id": "all", "area": 85, "absorption": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5] }
+    ],
+    "objects": [],
+    "airAttenuationPerMetre": [0, 0, 0, 0, 0, 0]
+  },
+  "expected": {
+    "absorptionArea": [42.5, 42.5, 42.5, 42.5, 42.5, 42.5],
+    "sabine": [0.189412, 0.189412, 0.189412, 0.189412, 0.189412, 0.189412],
+    "eyring": [0.136632, 0.136632, 0.136632, 0.136632, 0.136632, 0.136632]
+  },
+  "toleranceSeconds": 0.000005
+}

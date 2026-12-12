@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { FEATURES } from '../core/features';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -33,7 +34,16 @@ function isTextInput(target: EventTarget | null): boolean {
 /** `/rooms/:id`: top bar, the 3D viewport and the side panel. */
 @Component({
   selector: 'app-editor-page',
-  imports: [TopBarComponent, ViewportComponent, PropertiesPanelComponent, SimulatePanelComponent, ResultsPanelComponent, HeatReadoutComponent, ReceiverDrawerComponent, RouterLink],
+  imports: [
+    TopBarComponent,
+    ViewportComponent,
+    PropertiesPanelComponent,
+    SimulatePanelComponent,
+    ResultsPanelComponent,
+    HeatReadoutComponent,
+    ReceiverDrawerComponent,
+    RouterLink,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex h-full flex-col',
@@ -67,7 +77,7 @@ export class EditorPageComponent {
       const id = this.id();
       untracked(() => {
         const mode = this.mode();
-        this.store.mode.set(isMode(mode) ? mode : 'edit');
+        this.store.mode.set(isMode(mode) && FEATURES.detailedSimulation ? mode : 'edit');
         this.simulations.selectedRunId.set(this.run() ?? null);
         const v = this.v();
         void this.session.open(id, Number.isFinite(v) ? v : null);
@@ -84,7 +94,9 @@ export class EditorPageComponent {
       if (this.store.mode() !== 'edit') queryParams['mode'] = this.store.mode();
       const run = this.simulations.selectedRunId();
       if (run && this.store.mode() === 'results') queryParams['run'] = run;
-      const url = this.router.serializeUrl(this.router.createUrlTree(['/rooms', id], { queryParams }));
+      const url = this.router.serializeUrl(
+        this.router.createUrlTree(['/rooms', id], { queryParams }),
+      );
       if (url !== this.location.path()) this.location.replaceState(url);
     });
 
@@ -103,7 +115,8 @@ export class EditorPageComponent {
       // Commit a half-typed field first (fields commit on change).
       if (isTextInput(e.target)) (e.target as HTMLElement).blur();
       if (this.session.canSave()) void this.session.save();
-      else if (this.store.dirty() && this.session.saveBlockedReason()) this.toast.show(this.session.saveBlockedReason()!);
+      else if (this.store.dirty() && this.session.saveBlockedReason())
+        this.toast.show(this.session.saveBlockedReason()!);
       return;
     }
     if (isTextInput(e.target)) return;
@@ -145,7 +158,8 @@ export class EditorPageComponent {
         this.viewport().frameRoom();
         return;
       case 'r':
-        if (editing && this.store.selection()?.kind === 'furniture') this.store.rotateSelectedFurniture(e.shiftKey ? -15 : 15);
+        if (editing && this.store.selection()?.kind === 'furniture')
+          this.store.rotateSelectedFurniture(e.shiftKey ? -15 : 15);
         return;
       case 's':
         if (editing) {

@@ -17,6 +17,16 @@ const BUILT_IN_COLOURS: Record<string, string> = {
   [BUILT_IN.mineralWool]: '#c9b98a',
   [BUILT_IN.audience]: '#8a4a4a',
   [BUILT_IN.parquet]: '#b88a5a',
+  [BUILT_IN.plaster]: '#ece8df',
+  [BUILT_IN.brickPainted]: '#e3ddd2',
+  [BUILT_IN.concreteFloor]: '#9a9a96',
+  [BUILT_IN.resilientFloor]: '#8c9a8a',
+  [BUILT_IN.woodFloor]: '#a8784a',
+  [BUILT_IN.carpetOnUnderlay]: '#5f6f86',
+  [BUILT_IN.glassHeavy]: '#7fb8cc',
+  [BUILT_IN.curtainLight]: '#b79ab4',
+  [BUILT_IN.curtainMedium]: '#93668f',
+  [BUILT_IN.glazedTile]: '#f2f2ee',
 };
 
 export function hashColour(id: string): string {

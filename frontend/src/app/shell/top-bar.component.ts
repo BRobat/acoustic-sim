@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { FEATURES } from '../core/features';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { EditorMode, EditorStore, PlacementKind } from '../editor/editor.store';
@@ -11,7 +12,9 @@ import { UserMenuComponent } from './user-menu.component';
   selector: 'app-top-bar',
   imports: [RouterLink, DatePipe, UserMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex h-12 shrink-0 items-center gap-3 border-b border-slate-700 bg-slate-900 px-3' },
+  host: {
+    class: 'flex h-12 shrink-0 items-center gap-3 border-b border-slate-700 bg-slate-900 px-3',
+  },
   templateUrl: './top-bar.component.html',
   styleUrl: './top-bar.component.css',
 })
@@ -21,6 +24,7 @@ export class TopBarComponent {
   protected readonly issuesOpen = signal(false);
   protected readonly maxName = MAX_ROOM_NAME;
 
+  protected readonly features = FEATURES;
   protected readonly modes: { id: EditorMode; label: string }[] = [
     { id: 'edit', label: 'Edit' },
     { id: 'simulate', label: 'Simulate' },
@@ -59,11 +63,11 @@ export class TopBarComponent {
             ? 'receiver'
             : doc.furniture.some((f) => f.id === id)
               ? 'furniture'
-            : doc.floor.id === id
-              ? 'floor'
-              : doc.ceiling.id === id
-                ? 'ceiling'
-                : null;
+              : doc.floor.id === id
+                ? 'floor'
+                : doc.ceiling.id === id
+                  ? 'ceiling'
+                  : null;
       if (kind) {
         this.store.mode.set('edit');
         this.store.select({ kind, id });

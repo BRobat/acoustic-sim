@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "bandsHz": [125, 250, 500, 1000, 2000, 4000],
+  "notes": [
+    "Random-incidence (Sabine) absorption coefficients per octave band, 125 Hz to 4 kHz.",
+    "Values above 0.99 in a source are capped at 0.99 (backend rule M2); the original values are kept in 'notes'.",
+    "Scattering coefficients are typical estimates for the surface type (Vorländer: about 0.05 to 0.1 for flat surfaces); they are not used by the RT60 estimate.",
+    "'checkedAgainstSource' is true only once someone has compared the numbers with the printed source (edition and page in 'source.locator'). Textbook values are generic: they describe a typical construction, not a specific product."
+  ],
+  "references": {
+    "everest-pohlmann": {
+      "kind": "textbook",
+      "citation": "F. A. Everest, K. C. Pohlmann, Master Handbook of Acoustics, McGraw-Hill. Appendix table of sound absorption coefficients of general building materials and furnishings.",
+      "todo": "Confirm edition and page for each entry."
+    },
+    "long": {
+      "kind": "textbook",
+      "citation": "M. Long, Architectural Acoustics, Elsevier Academic Press. Tables of absorption coefficients.",
+      "todo": "Confirm edition and page for each entry."
+    },
+    "vorlaender": {
+      "kind": "textbook",
+      "citation": "M. Vorländer, Auralization: Fundamentals of Acoustics, Modelling, Simulation, Algorithms and Acoustic Virtual Reality, Springer. Appendix: absorption and scattering data.",
+      "todo": "Confirm edition and page for each entry."
+    }
+  },
+  "materials": [
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000001",
+      "key": "concrete-block-painted",
+      "name": "Concrete (painted)",
+      "category": "Wall",
+      "absorption": [0.10, 0.05, 0.06, 0.07, 0.09, 0.08],
+      "scattering": 0.05,
+      "source": { "ref": "everest-pohlmann", "item": "Concrete block, painted" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000002",
+      "key": "brick-unglazed",
+      "name": "Brick",
+      "category": "Wall",
+      "absorption": [0.03, 0.03, 0.03, 0.04, 0.05, 0.07],
+      "scattering": 0.10,
+      "source": { "ref": "everest-pohlmann", "item": "Brick, unglazed" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000003",
+      "key": "plasterboard-on-studs",
+      "name": "Plasterboard on studs",
+      "category": "Wall",
+      "absorption": [0.29, 0.10, 0.05, 0.04, 0.07, 0.09],
+      "scattering": 0.05,
+      "mounting": "12.7 mm gypsum board nailed to timber studs at 406 mm centres, cavity behind",
+      "source": { "ref": "everest-pohlmann", "item": "Gypsum board, 1/2 in. nailed to 2x4s 16 in. o.c." },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000004",
+      "key": "glass-ordinary-window",
+      "name": "Glass (window)",
+      "category": "Glazing",
+      "absorption": [0.35, 0.25, 0.18, 0.12, 0.07, 0.04],
+      "scattering": 0.05,
+      "source": { "ref": "everest-pohlmann", "item": "Glass, ordinary window" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000005",
+      "key": "plywood-panelling",
+      "name": "Wood panel",
+      "category": "Wall",
+      "absorption": [0.28, 0.22, 0.17, 0.09, 0.10, 0.11],
+      "scattering": 0.10,
+      "mounting": "10 mm (3/8 in.) plywood panelling",
+      "source": { "ref": "everest-pohlmann", "item": "Plywood paneling, 3/8 in. thick" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000006",
+      "key": "carpet-heavy-on-concrete",
+      "name": "Carpet on concrete",
+      "category": "Floor",
+      "absorption": [0.02, 0.06, 0.14, 0.37, 0.60, 0.65],
+      "scattering": 0.10,
+      "source": { "ref": "everest-pohlmann", "item": "Carpet, heavy, on concrete" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000007",
+      "key": "curtain-heavy-draped",
+      "name": "Heavy curtain",
+      "category": "Absorber",
+      "absorption": [0.14, 0.35, 0.55, 0.72, 0.70, 0.65],
+      "scattering": 0.30,
+      "mounting": "Heavy velour (610 g/m², 18 oz/sq yd), draped to half its flat area",
+      "source": { "ref": "everest-pohlmann", "item": "Heavy velour, 18 oz/sq yd, draped to half area" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000008",
+      "key": "acoustic-ceiling-tile",
+      "name": "Acoustic ceiling tile",
+      "category": "Ceiling",
+      "absorption": [0.70, 0.66, 0.72, 0.92, 0.88, 0.75],
+      "scattering": 0.10,
+      "mounting": "Suspended mineral-fibre tile",
+      "source": { "ref": "long", "item": "Suspended mineral-fibre acoustic ceiling tile, typical" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000009",
+      "key": "mineral-wool-50",
+      "name": "Mineral wool panel 50 mm",
+      "category": "Absorber",
+      "absorption": [0.17, 0.86, 0.99, 0.99, 0.99, 0.98],
+      "scattering": 0.10,
+      "mounting": "50 mm glass/mineral-fibre board, about 48 kg/m³, on rigid backing",
+      "source": { "ref": "long", "item": "50 mm glass-fibre board (about 48 kg/m³), rigid backing" },
+      "notes": "Source values 0.17, 0.86, 1.14, 1.07, 1.02, 0.98; capped at 0.99.",
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-00000000000a",
+      "key": "upholstered-seats-occupied",
+      "name": "Audience / upholstered seats",
+      "category": "Furnishing",
+      "absorption": [0.39, 0.57, 0.80, 0.94, 0.92, 0.87],
+      "scattering": 0.70,
+      "source": { "ref": "everest-pohlmann", "item": "Audience, seated in upholstered seats" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-00000000000b",
+      "key": "parquet-on-concrete",
+      "name": "Parquet",
+      "category": "Floor",
+      "absorption": [0.04, 0.04, 0.07, 0.06, 0.06, 0.07],
+      "scattering": 0.05,
+      "source": { "ref": "vorlaender", "item": "Parquet on concrete" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-00000000000c",
+      "key": "plaster-on-masonry",
+      "name": "Plaster on masonry (smooth)",
+      "category": "Wall",
+      "absorption": [0.013, 0.015, 0.02, 0.03, 0.04, 0.05],
+      "scattering": 0.05,
+      "mounting": "Gypsum or lime plaster, smooth finish, directly on brick or block; also used for plastered concrete ceilings",
+      "source": { "ref": "everest-pohlmann", "item": "Plaster, gypsum or lime, smooth finish on tile or brick" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-00000000000d",
+      "key": "brick-painted",
+      "name": "Brick (painted)",
+      "category": "Wall",
+      "absorption": [0.01, 0.01, 0.02, 0.02, 0.02, 0.03],
+      "scattering": 0.10,
+      "source": { "ref": "everest-pohlmann", "item": "Brick, unglazed, painted" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-00000000000e",
+      "key": "concrete-floor",
+      "name": "Concrete or terrazzo floor",
+      "category": "Floor",
+      "absorption": [0.01, 0.01, 0.015, 0.02, 0.02, 0.02],
+      "scattering": 0.05,
+      "source": { "ref": "everest-pohlmann", "item": "Floors: concrete or terrazzo" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-00000000000f",
+      "key": "resilient-floor-on-concrete",
+      "name": "Vinyl, linoleum or cork on concrete",
+      "category": "Floor",
+      "absorption": [0.02, 0.03, 0.03, 0.03, 0.03, 0.02],
+      "scattering": 0.05,
+      "source": { "ref": "everest-pohlmann", "item": "Floors: linoleum, asphalt, rubber, or cork tile on concrete" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000010",
+      "key": "wood-floor",
+      "name": "Wood floor (on joists)",
+      "category": "Floor",
+      "absorption": [0.15, 0.11, 0.10, 0.07, 0.06, 0.07],
+      "scattering": 0.05,
+      "source": { "ref": "everest-pohlmann", "item": "Floors: wood" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000011",
+      "key": "carpet-heavy-on-underlay",
+      "name": "Carpet on underlay",
+      "category": "Floor",
+      "absorption": [0.08, 0.24, 0.57, 0.69, 0.71, 0.73],
+      "scattering": 0.10,
+      "mounting": "Heavy carpet on hair-felt or foam-rubber underlay",
+      "source": { "ref": "everest-pohlmann", "item": "Carpet, heavy, on 40 oz hairfelt or foam rubber" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000012",
+      "key": "glass-large-heavy-pane",
+      "name": "Glass (large heavy pane)",
+      "category": "Glazing",
+      "absorption": [0.18, 0.06, 0.04, 0.03, 0.02, 0.02],
+      "scattering": 0.05,
+      "source": { "ref": "everest-pohlmann", "item": "Glass, large panes of heavy plate glass" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000013",
+      "key": "curtain-light-flat",
+      "name": "Light curtain (flat against wall)",
+      "category": "Absorber",
+      "absorption": [0.03, 0.04, 0.11, 0.17, 0.24, 0.35],
+      "scattering": 0.10,
+      "mounting": "Light velour (340 g/m², 10 oz/sq yd), hung straight in contact with the wall",
+      "source": { "ref": "everest-pohlmann", "item": "Light velour, 10 oz/sq yd, hung straight, in contact with wall" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000014",
+      "key": "curtain-medium-draped",
+      "name": "Medium curtain (draped)",
+      "category": "Absorber",
+      "absorption": [0.07, 0.31, 0.49, 0.75, 0.70, 0.60],
+      "scattering": 0.30,
+      "mounting": "Medium velour (475 g/m², 14 oz/sq yd), draped to half its flat area",
+      "source": { "ref": "everest-pohlmann", "item": "Medium velour, 14 oz/sq yd, draped to half area" },
+      "checkedAgainstSource": false
+    },
+    {
+      "id": "0b1e0000-0000-4000-8000-000000000015",
+      "key": "glazed-tile",
+      "name": "Glazed tile or marble",
+      "category": "Wall",
+      "absorption": [0.01, 0.01, 0.01, 0.01, 0.02, 0.02],
+      "scattering": 0.05,
+      "source": { "ref": "everest-pohlmann", "item": "Marble or glazed tile" },
+      "checkedAgainstSource": false
+    }
+  ]
+}

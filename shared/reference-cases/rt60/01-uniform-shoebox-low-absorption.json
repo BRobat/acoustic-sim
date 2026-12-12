@@ -1,0 +1,25 @@
+{
+  "name": "Uniform shoebox, low absorption",
+  "description": "5 x 4 x 2.5 m room, alpha = 0.10 on every surface in every band, no air absorption.",
+  "handCalculation": [
+    "V = 5 * 4 * 2.5 = 50 m3",
+    "S = 2 * (5*4 + 5*2.5 + 4*2.5) = 2 * (20 + 12.5 + 10) = 85 m2",
+    "A = 0.10 * 85 = 8.5 m2, mean alpha = 0.10",
+    "Sabine: T = 0.161 * 50 / 8.5 = 8.05 / 8.5 = 0.947059 s",
+    "Eyring: -S ln(1 - 0.10) = 85 * 0.1053605 = 8.955643; T = 8.05 / 8.955643 = 0.898875 s"
+  ],
+  "input": {
+    "volume": 50,
+    "surfaces": [
+      { "id": "all", "area": 85, "absorption": [0.10, 0.10, 0.10, 0.10, 0.10, 0.10] }
+    ],
+    "objects": [],
+    "airAttenuationPerMetre": [0, 0, 0, 0, 0, 0]
+  },
+  "expected": {
+    "absorptionArea": [8.5, 8.5, 8.5, 8.5, 8.5, 8.5],
+    "sabine": [0.947059, 0.947059, 0.947059, 0.947059, 0.947059, 0.947059],
+    "eyring": [0.898875, 0.898875, 0.898875, 0.898875, 0.898875, 0.898875]
+  },
+  "toleranceSeconds": 0.000005
+}

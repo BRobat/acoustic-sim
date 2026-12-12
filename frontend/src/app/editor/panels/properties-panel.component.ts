@@ -4,6 +4,7 @@ import { EditorStore } from '../editor.store';
 import { CornerPanelComponent } from './corner-panel.component';
 import { FurniturePanelComponent } from './furniture-panel.component';
 import { ReceiverPanelComponent } from './receiver-panel.component';
+import { ReverbCardComponent } from './reverb-card.component';
 import { SourcePanelComponent } from './source-panel.component';
 import { RoomPanelComponent } from './room-panel.component';
 import { SurfacePanelComponent } from './surface-panel.component';
@@ -18,6 +19,7 @@ import { SurfacePanelComponent } from './surface-panel.component';
     RoomPanelComponent,
     CornerPanelComponent,
     FurniturePanelComponent,
+    ReverbCardComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './properties-panel.component.html',

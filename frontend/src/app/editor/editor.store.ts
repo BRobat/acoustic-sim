@@ -161,7 +161,7 @@ export class EditorStore {
     this.serverIssues.set([]);
   }
 
-  /** A fresh default room (plasterboard walls and ceiling, parquet floor; built-in ids are fixed). */
+  /** A fresh default room (plastered walls and ceiling, parquet floor; built-in ids are fixed). */
   newRoom(): void {
     this.reset(createDefaultRoom(DEFAULT_ROOM_MATERIALS), { name: 'Untitled room' });
   }

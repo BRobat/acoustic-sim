@@ -8,12 +8,12 @@ namespace Acoustics.Api.Tests;
 public sealed class MaterialTests(ApiFactory factory)
 {
     [Fact]
-    public async Task List_contains_the_11_built_in_materials()
+    public async Task List_contains_every_built_in_material()
     {
         var (client, _) = await factory.CreateUserClientAsync();
         var list = (await (await client.GetAsync("/api/materials")).ExpectAsync(HttpStatusCode.OK))!.AsArray();
 
-        Assert.Equal(11, list.Count(m => m!["builtIn"]!.GetValue<bool>()));
+        Assert.Equal(Acoustics.Infrastructure.Persistence.BuiltInMaterials.All.Count, list.Count(m => m!["builtIn"]!.GetValue<bool>()));
         Assert.All(list, m => Assert.Equal(6, m!["absorption"]!.AsArray().Count));
     }
 
