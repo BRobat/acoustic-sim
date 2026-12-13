@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { FEATURES } from '../../core/features';
 import { MaterialsStore } from '../../core/materials.store';
 import { SettingsService } from '../../core/settings/settings.service';
 import { NumberFieldComponent } from '../../core/ui/number-field.component';
@@ -43,6 +44,7 @@ export const ENVIRONMENT_PRESETS: EnvironmentPreset[] = [
   styleUrl: './room-panel.component.css',
 })
 export class RoomPanelComponent {
+  protected readonly features = FEATURES;
   protected readonly store = inject(EditorStore);
   protected readonly materials = inject(MaterialsStore);
   protected readonly settings = inject(SettingsService);

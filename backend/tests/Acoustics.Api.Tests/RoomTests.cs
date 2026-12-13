@@ -1,3 +1,4 @@
+using Acoustics.Infrastructure.Persistence;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
@@ -67,6 +68,33 @@ public sealed class RoomTests(ApiFactory factory)
     }
 
     // ── Furniture (schema version 4) ──
+
+    [Fact]
+    public async Task A_room_with_windows_and_doors_round_trips_as_version_5()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var id = await CreateRoomAsync(client, geometry: TestData.OpeningGeometry());
+
+        var saved = (await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK))!["geometry"]!;
+
+        Assert.Equal(5, saved["schemaVersion"]!.GetValue<int>());
+        Assert.True(JsonNode.DeepEquals(TestData.OpeningGeometry()["walls"], saved["walls"]), saved["walls"]!.ToJsonString());
+        Assert.Null(saved["walls"]![1]!["openings"]); // walls without openings have no key
+
+        var version = (await (await client.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.OK))!;
+        Assert.Contains(version["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == BuiltInMaterials.Glass.ToString());
+    }
+
+    [Fact]
+    public async Task A_window_that_does_not_fit_is_rejected()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var g = TestData.OpeningGeometry();
+        g["walls"]![0]!["openings"]![0]!["offset"] = 5.5;
+        var response = await client.PostAsJsonAsync("/api/rooms", new { name = "Bad window", geometry = g });
+        var problem = await response.ExpectAsync(HttpStatusCode.UnprocessableEntity);
+        Assert.Contains("geometry.invalid_opening", problem!.ToJsonString());
+    }
 
     [Fact]
     public async Task A_room_with_furniture_round_trips_as_version_4()

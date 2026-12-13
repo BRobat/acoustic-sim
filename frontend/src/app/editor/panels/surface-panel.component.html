@@ -67,6 +67,9 @@
   <section class="panel-section">
     <app-material-picker [materialId]="s.materialId" (selected)="setMaterial($event)" />
   </section>
+  @if (s.outer) {
+    <app-openings-panel [wallId]="selection().id" />
+  }
   @if (s.length !== null) {
     <section class="panel-section">
       <button class="btn w-full" [disabled]="!s.sliceable" (click)="store.sliceSelectedWall()">

@@ -57,7 +57,8 @@ public sealed class RoomModel
     public static RoomModel Build(RoomGeometry g, IReadOnlyDictionary<string, MaterialProps> materials)
     {
         var shape = RoomShape.Build(g);
-        var surfaces = shape.Surfaces.Select(s => Make(s, materials)).ToList();
+        var openings = g.Walls.Where(w => w.OpeningList().Count > 0).ToDictionary(w => w.Id, w => w.OpeningList());
+        var surfaces = shape.Surfaces.Select(s => Make(s, materials, openings.GetValueOrDefault(s.Id))).ToList();
 
         double total = surfaces.Sum(s => s.Area);
         var absorptionArea = new double[Bands.Count];
@@ -79,10 +80,34 @@ public sealed class RoomModel
         };
     }
 
-    private static Surface Make(ShapeSurface s, IReadOnlyDictionary<string, MaterialProps> materials)
+    /// <summary>
+    /// A surface with its material. A wall with windows or doors gets the area-weighted mix of its own and its
+    /// openings' coefficients: Σ Sα and S stay exact, so Sabine and Eyring are unchanged by the mixing; the solvers
+    /// see the wall as one evenly absorbing surface (good enough for the hidden detailed simulation).
+    /// </summary>
+    private static Surface Make(ShapeSurface s, IReadOnlyDictionary<string, MaterialProps> materials, IReadOnlyList<Opening>? openings)
     {
-        if (!materials.TryGetValue(s.MaterialId, out var m))
-            throw new InvalidOperationException($"Material '{s.MaterialId}' used by '{s.Id}' is missing; validate the geometry first.");
-        return new Surface(s.Id, s.Kind, s.Polygon, s.Normal, s.Area, m.Absorption, m.Scattering, s.Holes);
+        var m = Material(s.MaterialId, s.Id);
+        if (openings is null || openings.Count == 0)
+            return new Surface(s.Id, s.Kind, s.Polygon, s.Normal, s.Area, m.Absorption, m.Scattering, s.Holes);
+
+        double openArea = openings.Sum(o => o.Area());
+        double wallArea = Math.Max(0, s.Area - openArea);
+        var absorption = new double[Bands.Count];
+        double scattering = m.Scattering * wallArea;
+        for (int b = 0; b < Bands.Count; b++) absorption[b] = m.Absorption[b] * wallArea;
+        foreach (var o in openings)
+        {
+            var om = Material(o.MaterialId, o.Id);
+            for (int b = 0; b < Bands.Count; b++) absorption[b] += om.Absorption[b] * o.Area();
+            scattering += om.Scattering * o.Area();
+        }
+        double total = wallArea + openArea;
+        return new Surface(s.Id, s.Kind, s.Polygon, s.Normal, s.Area,
+            absorption.Select(a => a / total).ToArray(), scattering / total, s.Holes);
+
+        MaterialProps Material(string id, string usedBy) => materials.TryGetValue(id, out var mp)
+            ? mp
+            : throw new InvalidOperationException($"Material '{id}' used by '{usedBy}' is missing; validate the geometry first.");
     }
 }

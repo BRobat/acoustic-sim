@@ -34,10 +34,10 @@ public sealed record RoomGeometry(
     IReadOnlyList<Furniture>? Furniture = null)
 {
     /// <summary>
-    /// The newest schema version. Version 1 (no holes), 2 (holes, flat floor and ceiling) and 3 (floor and ceiling
-    /// panels, no furniture) are still accepted.
+    /// The newest schema version. Version 1 (no holes), 2 (holes, flat floor and ceiling), 3 (floor and ceiling
+    /// panels, no furniture) and 4 (furniture, no windows or doors) are still accepted.
     /// </summary>
-    public const int CurrentSchemaVersion = 4;
+    public const int CurrentSchemaVersion = 5;
     public const int MinSchemaVersion = 1;
 
     /// <summary>The columns. A missing <c>holes</c> key (every v1 document) reads as an empty list.</summary>
@@ -54,6 +54,15 @@ public sealed record RoomGeometry(
 
     /// <summary>True when the floor or ceiling is sliced or has its own plane (schema version 3).</summary>
     public bool HasPanels() => Floor.NeedsSchemaV3() || Ceiling.NeedsSchemaV3();
+
+    /// <summary>Every material id the document references: walls, floor and ceiling panels, furniture, windows and doors.</summary>
+    public IEnumerable<string> MaterialIds() =>
+        Loops().SelectMany(l => l.Walls).SelectMany(w => w.OpeningList().Select(o => o.MaterialId).Prepend(w.MaterialId))
+            .Concat(FloorAndCeilingPanels().Select(p => p.MaterialId).OfType<string>())
+            .Concat(Furniture.Select(f => f.MaterialId));
+
+    /// <summary>True when any wall has a window or door (schema version 5).</summary>
+    public bool HasOpenings() => Loops().Any(l => l.Walls.Any(w => w.OpeningList().Count > 0));
 
     /// <summary>Every floor and ceiling panel (leaf), floor first.</summary>
     public IEnumerable<PanelNode> FloorAndCeilingPanels() => Floor.Leaves().Concat(Ceiling.Leaves());
@@ -73,8 +82,32 @@ public sealed record WallLoop(IReadOnlyList<Vertex> Vertices, IReadOnlyList<Surf
 /// <summary>A floor-plan corner in the XZ plane.</summary>
 public sealed record Vertex(string Id, double X, double Z);
 
-/// <summary>A wall (or a plain floor or ceiling, which converts to a <see cref="PanelNode"/>): its id and the one material it uses.</summary>
-public sealed record SurfaceRef(string Id, string MaterialId);
+/// <summary>
+/// A wall (or a plain floor or ceiling, which converts to a <see cref="PanelNode"/>): its id and the one material it
+/// uses, plus the windows and doors set into it (schema version 5; outer walls only). A wall without openings has no
+/// <c>openings</c> key, so older documents round-trip unchanged.
+/// </summary>
+public sealed record SurfaceRef(
+    string Id,
+    string MaterialId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<Opening>? Openings = null)
+{
+    /// <summary>The openings, or an empty list. A method, so it is not serialized.</summary>
+    public IReadOnlyList<Opening> OpeningList() => Openings ?? [];
+}
+
+/// <summary>
+/// A window or door in a wall (schema version 5): a rectangle in the wall's plane. <see cref="Offset"/> is the distance
+/// along the wall from its start corner to the near edge, <see cref="Sill"/> the height of the bottom edge above y = 0.
+/// <see cref="Kind"/> is <c>"window"</c> or <c>"door"</c> (lower case, as the frontend writes it).
+/// </summary>
+public sealed record Opening(string Id, string Kind, string MaterialId, double Offset, double Sill, double Width, double Height)
+{
+    public const string Window = "window", Door = "door";
+    /// <summary>Width × height, in m². A method, so it is not serialized.</summary>
+    public double Area() => Width * Height;
+}
 
 /// <summary>Reserved for free-standing panels (later). Must be empty in v1 (rule G9).</summary>
 public sealed record Panel(string? Id);

@@ -12,9 +12,28 @@ export interface Vertex {
   readonly z: number;
 }
 
+export type OpeningKind = 'window' | 'door';
+
+/**
+ * A window or door set into a wall (schema v5). A rectangle in the wall's plane: `offset` is the distance from the
+ * wall's start corner (along the wall) to the opening's near edge, `sill` the height of its bottom edge above y = 0
+ * (the floor of a plain room). It replaces that part of the wall's area with its own material.
+ */
+export interface Opening {
+  readonly id: string;
+  readonly kind: OpeningKind;
+  readonly materialId: string;
+  readonly offset: number;
+  readonly sill: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface Wall {
   readonly id: string;
   readonly materialId: string;
+  /** Windows and doors (schema v5). Missing or empty for most walls; only walls of the outer loop may have them. */
+  readonly openings?: readonly Opening[];
 }
 
 export interface Surface {
@@ -143,8 +162,8 @@ export interface WallLoop {
 }
 
 export interface RoomDoc {
-  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels, 4 with furniture; the serializer picks the lowest that fits. */
-  readonly schemaVersion: 1 | 2 | 3 | 4;
+  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels, 4 with furniture, 5 with windows/doors; the serializer picks the lowest that fits. */
+  readonly schemaVersion: 1 | 2 | 3 | 4 | 5;
   readonly height: number;
   readonly snapStep: number;
   /** The outer loop. */
@@ -166,7 +185,8 @@ export interface RoomDoc {
 }
 
 /** `floor`/`ceiling` select a panel (leaf); `seam` selects a cut between panels (a split's id). */
-export type SelectionKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner' | 'furniture';
+export type SelectionKind =
+  'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner' | 'furniture';
 
 export interface Selection {
   readonly kind: SelectionKind;
@@ -210,7 +230,7 @@ export const defaultIdFactory: IdFactory = () => crypto.randomUUID();
 
 export const BANDS_HZ = [125, 250, 500, 1000, 2000, 4000] as const;
 
-export const SNAP_STEPS = [0.05, 0.1, 0.25, 0.5] as const;
+export const SNAP_STEPS = [0.01, 0.05, 0.1, 0.25, 0.5] as const;
 
 /** Minimum distance between a source/receiver and any surface (BE §4 S1). */
 export const MIN_SURFACE_CLEARANCE = 0.1;

@@ -20,7 +20,13 @@ insulation between flats or neighbour noise.
 
 ## Running
 
-Frontend without a backend (mock data in the browser):
+The demo needs no backend at all: start the frontend and open <http://localhost:4200/demo>.
+
+```bash
+cd frontend && npm ci && npm start
+```
+
+Whole app without a backend (mock data in the browser):
 
 ```bash
 cd frontend && npm ci && npm run start:mock

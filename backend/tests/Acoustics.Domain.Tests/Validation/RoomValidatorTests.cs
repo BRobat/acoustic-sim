@@ -177,7 +177,7 @@ public sealed class RoomValidatorTests
     [Fact]
     public void Unsupported_schema_version_is_rejected()
     {
-        var g = TestRooms.Rectangle() with { SchemaVersion = 5 };
+        var g = TestRooms.Rectangle() with { SchemaVersion = RoomGeometry.CurrentSchemaVersion + 1 };
         Single(Validate(g), ErrorCodes.UnsupportedSchemaVersion);
     }
 

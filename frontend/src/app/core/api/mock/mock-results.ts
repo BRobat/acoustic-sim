@@ -29,7 +29,7 @@ import {
 } from '../dto';
 
 const C = 343;
-const P_REF2 = 20e-6 ** 2;
+const P_REF2 = (20e-6) ** 2;
 const ANIM_S = 0.2;
 const FRAME_MS = 0.5;
 const RAY_PATHS = 300;
@@ -56,8 +56,7 @@ export function generateMockResult(
   const blobs = new Map<string, ArrayBuffer>();
   const infos: BlobInfoDto[] = [];
   const put = (name: string, data: Float32Array | Int16Array | Uint8Array, shape: number[]) => {
-    const dtype =
-      data instanceof Float32Array ? 'float32' : data instanceof Int16Array ? 'int16' : 'uint8';
+    const dtype = data instanceof Float32Array ? 'float32' : data instanceof Int16Array ? 'int16' : 'uint8';
     blobs.set(name, data.buffer as ArrayBuffer);
     infos.push({ name, dtype, shape, bytes: data.byteLength });
     return name;
@@ -68,8 +67,7 @@ export function generateMockResult(
   // The same calculation core as the live estimate. A missing material is an error, never a guessed α.
   const alpha = new Map(version.materialsSnapshot.map((m) => [m.id, m.absorption]));
   const input = reverbInputFromDoc(doc, (id) => alpha.get(id));
-  if (!input.ok)
-    throw new Error(`Materials missing from the snapshot: ${input.missingMaterialIds.join(', ')}`);
+  if (!input.ok) throw new Error(`Materials missing from the snapshot: ${input.missingMaterialIds.join(', ')}`);
   const reverb = estimateReverb(input.input);
   const volume = reverb.volume;
   const surfaceArea = reverb.totalSurfaceArea;
@@ -84,17 +82,12 @@ export function generateMockResult(
     let direct = 0;
     let reverb = 0;
     for (const s of doc.sources) {
-      const r = Math.max(
-        0.3,
-        Math.hypot(p.x - s.position.x, p.y - s.position.y, p.z - s.position.z),
-      );
+      const r = Math.max(0.3, Math.hypot(p.x - s.position.x, p.y - s.position.y, p.z - s.position.z));
       const w = 10 ** ((s.level.overallDb - 7.8) / 10) * P_REF2;
       direct += w / (4 * Math.PI * r * r);
       reverb += (4 * w * (1 - meanAbsorption[b])) / (surfaceArea * meanAbsorption[b]);
     }
-    const ripple = wave
-      ? 1 + 0.5 * Math.sin((p.x * (b + 2) * Math.PI) / 3) * Math.cos((p.z * (b + 2) * Math.PI) / 3)
-      : 1;
+    const ripple = wave ? 1 + 0.5 * Math.sin((p.x * (b + 2) * Math.PI) / 3) * Math.cos((p.z * (b + 2) * Math.PI) / 3) : 1;
     reverb *= ripple;
     const t = eyringT[b] * (wave ? 0.95 : 1);
     const early = (ms: number) => direct + reverb * (1 - 10 ** ((-6 * ms) / 1000 / t));
@@ -109,8 +102,7 @@ export function generateMockResult(
       d50: total ? early(50) / total : 0,
     };
   };
-  const stiOf = (p: Vec3) =>
-    Math.min(1, Math.max(0, 0.35 + at(p, 3).c80 / 40 + at(p, 3).d50 * 0.3));
+  const stiOf = (p: Vec3) => Math.min(1, Math.max(0, 0.35 + at(p, 3).c80 / 40 + at(p, 3).d50 * 0.3));
 
   // Receivers
   const metrics: BandMetric[] = ['spl', 't30', 'edt', 'c80', 'd50'];
@@ -119,15 +111,12 @@ export function generateMockResult(
   const receivers = doc.receivers.map((r): ReceiverResultDto => {
     const values = BANDS_HZ.map((_, b) => at(r.position, b));
     const bands = Object.fromEntries(
-      metrics.map((m): [BandMetric, BandValues] => [
-        m,
-        values.map((v, b) => (validBands[b] ? v[m] : null)),
-      ]),
+      metrics.map((m): [BandMetric, BandValues] => [m, values.map((v, b) => (validBands[b] ? v[m] : null))]),
     ) as Record<BandMetric, BandValues>;
     const t0 = nearestDistance(doc, r.position) / C;
     const echogram = new Float32Array(6 * bins);
     values.forEach((v, b) => {
-      const q = 10 ** ((-6 * 0.001) / v.t30);
+      const q = 10 ** (-6 * 0.001 / v.t30);
       for (let k = Math.floor(t0 * 1000), n = 0; k < bins; k++, n++) {
         echogram[b * bins + k] = v.reverb * (1 - q) * q ** n + (n === 0 ? v.direct : 0);
       }
@@ -135,9 +124,7 @@ export function generateMockResult(
     const result: ReceiverResultDto = {
       id: r.id,
       bands,
-      splTotal: allValid
-        ? 10 * Math.log10(values.reduce((a, v) => a + 10 ** (v.spl / 10), 0))
-        : null,
+      splTotal: allValid ? 10 * Math.log10(values.reduce((a, v) => a + 10 ** (v.spl / 10), 0)) : null,
       sti: allValid ? stiOf(r.position) : null,
       blobs: { echogram: put(`receiver.${r.id}.echogram`, echogram, [6, bins]) },
     };
@@ -146,10 +133,7 @@ export function generateMockResult(
       const ir = new Float32Array(n);
       for (let i = Math.floor(t0 * irSampleRate); i < n; i++) {
         const t = i / irSampleRate - t0;
-        ir[i] =
-          Math.sin(i * 12.9898 + Math.sin(i * 78.233) * 43.7) *
-          10 ** ((-3 * t) / values[2].t30) *
-          0.3;
+        ir[i] = Math.sin(i * 12.9898 + Math.sin(i * 78.233) * 43.7) * 10 ** ((-3 * t) / values[2].t30) * 0.3;
       }
       ir[Math.min(n - 1, Math.floor(t0 * irSampleRate))] = 1;
       result.blobs.ir = put(`receiver.${r.id}.ir`, ir, [n]);
@@ -164,9 +148,10 @@ export function generateMockResult(
   const nx = Math.max(1, Math.ceil((bb.maxX - bb.minX) / spacing - 1e-9));
   const nz = Math.max(1, Math.ceil((bb.maxZ - bb.minZ) / spacing - 1e-9));
   const mask = new Uint8Array(nx * nz);
-  const grids = Object.fromEntries(
-    metrics.map((m) => [m, new Float32Array(6 * nx * nz).fill(NaN)]),
-  ) as Record<BandMetric, Float32Array>;
+  const grids = Object.fromEntries(metrics.map((m) => [m, new Float32Array(6 * nx * nz).fill(NaN)])) as Record<
+    BandMetric,
+    Float32Array
+  >;
   const sti = new Float32Array(nx * nz).fill(NaN);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
@@ -229,18 +214,12 @@ export function generateMockResult(
 type Put = (name: string, data: Float32Array | Int16Array | Uint8Array, shape: number[]) => string;
 
 function nearestDistance(doc: RoomDoc, p: Vec3): number {
-  const d = doc.sources.map((s) =>
-    Math.hypot(p.x - s.position.x, p.y - s.position.y, p.z - s.position.z),
-  );
+  const d = doc.sources.map((s) => Math.hypot(p.x - s.position.x, p.y - s.position.y, p.z - s.position.z));
   return d.length ? Math.min(...d) : 0;
 }
 
 /** Nearest surface hit along a ray: distance and the surface's normal. */
-function nextHit(
-  surfaces: readonly ShapeSurface[],
-  p: Vec3,
-  d: Vec3,
-): { t: number; n: Vec3 } | null {
+function nextHit(surfaces: readonly ShapeSurface[], p: Vec3, d: Vec3): { t: number; n: Vec3 } | null {
   let best: { t: number; n: Vec3 } | null = null;
   for (const s of surfaces) {
     const n = s.normal;
@@ -263,11 +242,7 @@ function rayPaths(doc: RoomDoc, surfaces: readonly ShapeSurface[], put: Put): An
     // Fibonacci sphere directions
     const dy = 1 - (2 * (p + 0.5)) / paths;
     const phi = p * Math.PI * (3 - Math.sqrt(5));
-    const d = {
-      x: Math.cos(phi) * Math.sqrt(1 - dy * dy),
-      y: dy,
-      z: Math.sin(phi) * Math.sqrt(1 - dy * dy),
-    };
+    const d = { x: Math.cos(phi) * Math.sqrt(1 - dy * dy), y: dy, z: Math.sin(phi) * Math.sqrt(1 - dy * dy) };
     const pos = { ...src };
     let t = 0;
     for (let n = 0; n < RAY_POINTS; n++) {
@@ -288,12 +263,7 @@ function rayPaths(doc: RoomDoc, surfaces: readonly ShapeSurface[], put: Put): An
       }
     }
   }
-  return {
-    kind: 'RayPaths',
-    blob: put('anim.rays', data, [paths, RAY_POINTS, 4]),
-    paths,
-    maxPoints: RAY_POINTS,
-  };
+  return { kind: 'RayPaths', blob: put('anim.rays', data, [paths, RAY_POINTS, 4]), paths, maxPoints: RAY_POINTS };
 }
 
 function waveSlice(doc: RoomDoc, put: Put): AnimationDto {
@@ -326,10 +296,7 @@ function waveSlice(doc: RoomDoc, put: Put): AnimationDto {
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const p = { x: bb.minX + (i + 0.5) * spacing, z: bb.minZ + (j + 0.5) * spacing };
-      air[j * nx + i] =
-        pointInRoom(p, doc) && !boxContaining(doc, { ...p, y: floorY(doc, p.x, p.z) + heightM })
-          ? 1
-          : 0;
+      air[j * nx + i] = pointInRoom(p, doc) && !boxContaining(doc, { ...p, y: floorY(doc, p.x, p.z) + heightM }) ? 1 : 0;
     }
   }
   for (let f = 0; f < frames; f++) {

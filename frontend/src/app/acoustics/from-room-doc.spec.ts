@@ -30,6 +30,40 @@ describe('reverbInputFromDoc', () => {
     expect(t.sabine[2]).toBeCloseTo((0.161 * 72) / 3.36, 9);
   });
 
+  it('a window replaces part of the wall: same total area, different absorption', () => {
+    const withWindow = {
+      ...doc,
+      walls: doc.walls.map((w, i) =>
+        i === 0
+          ? {
+              ...w,
+              openings: [
+                {
+                  id: 'win',
+                  kind: 'window' as const,
+                  materialId: BUILT_IN.glass,
+                  offset: 1,
+                  sill: 1,
+                  width: 2,
+                  height: 2,
+                },
+              ],
+            }
+          : w,
+      ),
+    };
+    const a = reverbInputFromDoc(doc, absorptionOf);
+    const b = reverbInputFromDoc(withWindow, absorptionOf);
+    if (!a.ok || !b.ok) throw new Error('expected ok');
+    const area = (x: typeof a.input) => x.surfaces.reduce((s, y) => s + y.area, 0);
+    expect(area(b.input)).toBeCloseTo(area(a.input), 9);
+    expect(b.input.surfaces.find((s) => s.id === 'win')?.area).toBe(4);
+    // 500 Hz: 4 m² change from plaster (0.02) to glass (0.18) adds 0.64 m².
+    const ta = estimateReverb(a.input);
+    const tb = estimateReverb(b.input);
+    expect(tb.absorptionArea[2] - ta.absorptionArea[2]).toBeCloseTo(0.64, 9);
+  });
+
   it('never guesses a missing material', () => {
     const r = reverbInputFromDoc(
       { ...doc, floor: { id: 'f', materialId: 'unknown' } },

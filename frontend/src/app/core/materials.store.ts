@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { MATERIAL_LIBRARY } from '../acoustics/material-library';
 import { firstValueFrom } from 'rxjs';
 import { CreateMaterialRequest, MaterialDto, MaterialSnapshotDto } from './api/dto';
 import { BUILT_IN } from './api/built-in-materials';
@@ -62,6 +63,25 @@ export class MaterialsStore {
       this.loaded.set(true);
     });
     return this.loading;
+  }
+
+  /**
+   * Offline mode (demo page, no sign-in): the built-in library only, from `shared/materials/library.json`. Does
+   * nothing once the server list is loaded.
+   */
+  useLibrary(): void {
+    if (this.loaded()) return;
+    this.materials.set(
+      MATERIAL_LIBRARY.materials.map((m) => ({
+        id: m.id,
+        name: m.name,
+        category: m.category,
+        absorption: [...m.absorption],
+        scattering: m.scattering,
+        builtIn: true,
+      })),
+    );
+    this.loaded.set(true);
   }
 
   async create(req: CreateMaterialRequest): Promise<MaterialDto> {

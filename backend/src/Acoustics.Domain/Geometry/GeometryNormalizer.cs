@@ -33,8 +33,20 @@ public static class GeometryNormalizer
         for (int k = 0; k < n; k++)
         {
             vertices[k] = loop.Vertices[n - 1 - k];
-            walls[k] = loop.Walls[((n - 2 - k) % n + n) % n];
+            int old = ((n - 2 - k) % n + n) % n;
+            walls[k] = Mirror(loop.Walls[old], loop.Vertices[old], loop.Vertices[(old + 1) % n]);
         }
         return new WallLoop(vertices, walls);
+    }
+
+    /// <summary>
+    /// A reversed wall runs from its old end to its old start, so its windows and doors (measured from the start)
+    /// move to <c>length − offset − width</c> and stay on the same physical spot.
+    /// </summary>
+    private static SurfaceRef Mirror(SurfaceRef wall, Vertex a, Vertex b)
+    {
+        if (wall.Openings is not { Count: > 0 } openings) return wall;
+        double length = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+        return wall with { Openings = openings.Select(o => o with { Offset = length - o.Offset - o.Width }).ToArray() };
     }
 }

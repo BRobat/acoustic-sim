@@ -1,3 +1,4 @@
+import { FEATURES } from '../core/features';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -24,7 +25,8 @@ export class ViewportComponent {
   private readonly scene = inject(SceneService);
 
   constructor() {
-    inject(ResultsSync);
+    // Results (heatmaps, animations) belong to the detailed simulation; without it the viewport needs no backend.
+    if (FEATURES.detailedSimulation) inject(ResultsSync);
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       this.scene.attach(this.canvas().nativeElement);

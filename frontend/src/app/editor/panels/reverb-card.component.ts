@@ -1,12 +1,20 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { BAND_CENTERS_HZ, estimateReverb, midValue, schroederFrequency } from '../../acoustics';
-import { reverbInputFromDoc } from '../../acoustics/from-room-doc';
+import { BAND_CENTERS_HZ, InputWarning, midValue, warningMessage } from '../../acoustics';
+import { analyseRoomDoc } from '../../acoustics/from-room-doc';
 import { MaterialsStore } from '../../core/materials.store';
 import { EditorStore } from '../editor.store';
 
 type Estimate =
-  | { kind: 'ok'; sabine: number[]; eyring: number[]; mid: number; schroederHz: number }
+  | {
+      kind: 'ok';
+      sabine: number[];
+      eyring: number[];
+      mid: number;
+      schroederHz: number;
+      warnings: InputWarning[];
+    }
+  | { kind: 'invalid'; messages: string[] }
   | { kind: 'missing'; names: string[] }
   | { kind: 'error'; message: string }
   | { kind: 'loading' };
@@ -61,6 +69,23 @@ type Estimate =
               the estimate is less reliable.
             </p>
           }
+          @if ($any(e).warnings.length) {
+            <ul class="mt-2 space-y-1 text-xs" aria-label="Input warnings">
+              @for (w of $any(e).warnings; track w.code) {
+                <li [class]="w.severity === 'warning' ? 'text-amber-300' : 'text-slate-400'">
+                  {{ w.severity === 'warning' ? '⚠' : 'ℹ' }} {{ message(w) }}
+                </li>
+              }
+            </ul>
+          }
+        }
+        @case ('invalid') {
+          <p class="text-sm text-amber-300">Fix the highlighted problems first:</p>
+          <ul class="mt-1 list-disc pl-4 text-xs text-amber-200">
+            @for (m of $any(e).messages; track $index) {
+              <li>{{ m }}</li>
+            }
+          </ul>
         }
         @case ('missing') {
           <p class="text-sm text-amber-300">
@@ -88,25 +113,33 @@ export class ReverbCardComponent {
 
   protected readonly bands = BAND_CENTERS_HZ;
   protected readonly showBands = signal(false);
+  protected readonly message = warningMessage;
 
   protected readonly estimate = computed<Estimate>(() => {
     if (!this.materials.loaded()) return { kind: 'loading' };
     const byId = this.materials.byId();
     const doc = this.store.room();
+    const blocking = this.store
+      .issues()
+      .filter((i) => i.blocking && i.code.startsWith('geometry.'));
+    if (blocking.length)
+      return { kind: 'invalid', messages: [...new Set(blocking.map((i) => i.message))] };
     try {
-      const r = reverbInputFromDoc(doc, (id) => byId.get(id)?.absorption);
-      if (!r.ok)
+      const a = analyseRoomDoc(doc, (id) => byId.get(id)?.absorption);
+      if (!a.ok)
         return {
           kind: 'missing',
-          names: r.missingMaterialIds.map((id) => byId.get(id)?.name ?? 'unknown material'),
+          names: a.missingMaterialIds.map((id) => byId.get(id)?.name ?? 'unknown material'),
         };
-      const t = estimateReverb(r.input);
+      const t = a.result;
       return {
         kind: 'ok',
         sabine: t.sabine,
         eyring: t.eyring,
         mid: midValue(t.eyring),
-        schroederHz: schroederFrequency(t.eyring, t.volume),
+        schroederHz: a.facts.schroederHz,
+        // The low-frequency note is shown next to the band table instead.
+        warnings: a.warnings.filter((w) => w.code !== 'model.low_frequency'),
       };
     } catch (err) {
       return { kind: 'error', message: err instanceof Error ? err.message : String(err) };

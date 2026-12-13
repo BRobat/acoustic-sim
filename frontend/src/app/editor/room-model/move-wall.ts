@@ -328,6 +328,9 @@ function canMerge(doc: RoomDoc, i: number, j: number, links: SliceLinks): boolea
   return (
     dotDir(doc, i, doc, j) > 0 &&
     doc.walls[i].materialId === doc.walls[j].materialId &&
+    // Merging would drop one wall's windows and doors (their offsets are relative to that wall).
+    !doc.walls[i].openings?.length &&
+    !doc.walls[j].openings?.length &&
     linked(links, doc.walls[i].id, doc.walls[j].id)
   );
 }

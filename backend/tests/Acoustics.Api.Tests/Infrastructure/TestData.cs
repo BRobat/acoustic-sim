@@ -127,6 +127,25 @@ public static class TestData
         return g;
     }
 
+    /// <summary>The 6 × 4 m room with a window in wall 1 and a door in wall 3 (schema v5).</summary>
+    public static JsonObject OpeningGeometry()
+    {
+        var g = Geometry();
+        g["schemaVersion"] = 5;
+        var walls = g["walls"]!.AsArray();
+        walls[0]!["openings"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "win-1", ["kind"] = "window", ["materialId"] = BuiltInMaterials.Glass.ToString(),
+            ["offset"] = 1.0, ["sill"] = 0.9, ["width"] = 1.2, ["height"] = 1.5,
+        });
+        walls[2]!["openings"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "door-1", ["kind"] = "door", ["materialId"] = BuiltInMaterials.WoodPanel.ToString(),
+            ["offset"] = 0.3, ["sill"] = 0.0, ["width"] = 0.9, ["height"] = 2.0,
+        });
+        return g;
+    }
+
     public static JsonObject Material(string name = "My foam", double alpha = 0.5, double scattering = 0.2) => new()
     {
         ["name"] = name,
