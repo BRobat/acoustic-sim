@@ -35,6 +35,7 @@ public sealed class AcousticsDbContext(DbContextOptions<AcousticsDbContext> opti
         {
             e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.OwnerId, x.UpdatedAt });
+            e.Property(x => x.RoomType).HasMaxLength(Acoustics.Domain.Rooms.RoomTypes.MaxLength);
             e.HasMany(x => x.Versions).WithOne().HasForeignKey(v => v.RoomId).OnDelete(DeleteBehavior.Cascade);
         });
 

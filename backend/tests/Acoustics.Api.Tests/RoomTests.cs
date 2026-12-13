@@ -319,6 +319,51 @@ public sealed class RoomTests(ApiFactory factory)
         await (await client.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.NotFound);
     }
 
+    // ── Room type (metadata, not versioned) ──
+
+    [Fact]
+    public async Task Room_type_is_null_until_chosen_and_patched_without_a_new_version()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var id = await CreateRoomAsync(client);
+        var room = await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK);
+        Assert.Null(room!["roomType"]?.GetValue<string>());
+
+        await (await client.PatchAsJsonAsync($"/api/rooms/{id}", new { roomType = "bedroom" })).ExpectAsync(HttpStatusCode.NoContent);
+        room = await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK);
+        Assert.Equal("bedroom", room!["roomType"]!.GetValue<string>());
+        Assert.Equal("Studio", room["name"]!.GetValue<string>()); // left out → unchanged
+        Assert.Equal(1, room["latestVersionNo"]!.GetValue<int>());
+
+        // Renaming alone keeps the room type.
+        await (await client.PatchAsJsonAsync($"/api/rooms/{id}", new { name = "Bedroom 2" })).ExpectAsync(HttpStatusCode.NoContent);
+        var list = await (await client.GetAsync("/api/rooms")).ExpectAsync(HttpStatusCode.OK);
+        var summary = list!.AsArray().Single(r => r!["id"]!.GetValue<string>() == id)!;
+        Assert.Equal("bedroom", summary["roomType"]!.GetValue<string>());
+        Assert.Equal("Bedroom 2", summary["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Room_type_can_be_set_on_create_and_unknown_types_are_rejected()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var body = new JsonObject { ["name"] = "Café", ["geometry"] = TestData.Geometry(), ["roomType"] = "cafe" };
+        var created = await (await client.PostAsJsonAsync("/api/rooms", body)).ExpectAsync(HttpStatusCode.Created);
+        var id = created!["id"]!.GetValue<string>();
+        var room = await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK);
+        Assert.Equal("cafe", room!["roomType"]!.GetValue<string>());
+
+        var bad = new JsonObject { ["name"] = "X", ["geometry"] = TestData.Geometry(), ["roomType"] = "garage" };
+        var problem = await (await client.PostAsJsonAsync("/api/rooms", bad)).ExpectAsync(HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("room.unknown_type", problem!["errors"]![0]!["code"]!.GetValue<string>());
+
+        problem = await (await client.PatchAsJsonAsync($"/api/rooms/{id}", new { roomType = "garage" })).ExpectAsync(HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("room.unknown_type", problem!["errors"]![0]!["code"]!.GetValue<string>());
+        await (await client.PatchAsJsonAsync($"/api/rooms/{id}", new { })).ExpectAsync(HttpStatusCode.BadRequest);
+        room = await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK);
+        Assert.Equal("cafe", room!["roomType"]!.GetValue<string>());
+    }
+
     [Fact]
     public async Task Other_users_cannot_read_or_change_my_room()
     {
@@ -330,6 +375,7 @@ public sealed class RoomTests(ApiFactory factory)
         await (await bob.GetAsync($"/api/rooms/{id}/versions")).ExpectAsync(HttpStatusCode.NotFound);
         await (await bob.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.NotFound);
         await (await bob.PatchAsJsonAsync($"/api/rooms/{id}", new { name = "Mine now" })).ExpectAsync(HttpStatusCode.NotFound);
+        await (await bob.PatchAsJsonAsync($"/api/rooms/{id}", new { roomType = "cafe" })).ExpectAsync(HttpStatusCode.NotFound);
         var save = new JsonObject { ["geometry"] = TestData.Geometry(), ["basedOnVersionNo"] = 1 };
         await (await bob.PostAsJsonAsync($"/api/rooms/{id}/versions", save)).ExpectAsync(HttpStatusCode.NotFound);
         await (await bob.DeleteAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.NotFound);

@@ -2,17 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { BUILT_IN } from '../core/api/built-in-materials';
 import { QuickOpening, QuickRoomInput } from '../editor/room-model/quick-room';
 import { RoomDoc } from '../editor/room-model/types';
-
-/** Room types. Their target ranges and sources come with the verdict step (config file with citations). */
-export const ROOM_TYPES = [
-  { id: 'living-room', label: 'Living room' },
-  { id: 'bedroom', label: 'Bedroom' },
-  { id: 'home-office', label: 'Home office' },
-  { id: 'kitchen-dining', label: 'Kitchen / dining' },
-  { id: 'small-office', label: 'Small office' },
-  { id: 'cafe', label: 'Café' },
-] as const;
-export type RoomTypeId = (typeof ROOM_TYPES)[number]['id'];
+import { RoomTypeId, isRoomTypeId } from '../acoustics/targets';
 
 export interface DemoForm extends QuickRoomInput {
   readonly roomType: RoomTypeId;
@@ -57,7 +47,11 @@ export class DemoStore {
   constructor() {
     const saved = read();
     if (saved) {
-      this.form.set({ ...DEFAULT_DEMO_FORM, ...saved.form });
+      const form = { ...DEFAULT_DEMO_FORM, ...saved.form };
+      // A room type saved by an older version of the app may no longer exist: fall back to the default.
+      this.form.set(
+        isRoomTypeId(form.roomType) ? form : { ...form, roomType: DEFAULT_DEMO_FORM.roomType },
+      );
       this.doc.set(saved.doc);
       this.step.set(saved.doc ? saved.step : 'describe');
     }

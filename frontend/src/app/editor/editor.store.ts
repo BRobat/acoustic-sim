@@ -1,3 +1,4 @@
+import type { RoomTypeId } from '../acoustics/targets';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { DEFAULT_FURNITURE_MATERIAL, DEFAULT_ROOM_MATERIALS } from '../core/api/built-in-materials';
 import { MaterialsStore } from '../core/materials.store';
@@ -54,7 +55,12 @@ import {
 export type { EditorMode, PlacementKind } from './editor-types';
 
 /** A new box at (x, z), on the floor or on `standOn`, nudged off any wall or box it would run into. */
-function placeFurniture(doc: RoomDoc, x: number, z: number, standOn?: number): { doc: RoomDoc; id: string } {
+function placeFurniture(
+  doc: RoomDoc,
+  x: number,
+  z: number,
+  standOn?: number,
+): { doc: RoomDoc; id: string } {
   const added = addFurniture(doc, { x, z }, DEFAULT_FURNITURE_MATERIAL, undefined, standOn);
   return { doc: fitFurniture(added.doc, added.id), id: added.id };
 }
@@ -74,7 +80,9 @@ function selectionExists(doc: RoomDoc, sel: Selection): boolean {
     case 'ceiling':
       return leaves(doc.ceiling).some((l) => l.id === sel.id);
     case 'seam':
-      return [...nodes(doc.floor), ...nodes(doc.ceiling)].some((n) => n.id === sel.id && isSplit(n));
+      return [...nodes(doc.floor), ...nodes(doc.ceiling)].some(
+        (n) => n.id === sel.id && isSplit(n),
+      );
     case 'source':
       return doc.sources.some((s) => s.id === sel.id);
     case 'receiver':
@@ -99,6 +107,8 @@ export class EditorStore {
   readonly savedRoom = signal<RoomDoc | null>(null);
   readonly versionNo = signal<number | null>(null);
   readonly roomName = signal('Untitled room');
+  /** What the room is used for; drives the verdict's target. Null until the user chooses (never guessed). */
+  readonly roomType = signal<RoomTypeId | null>(null);
   readonly selection = signal<Selection | null>(null);
   readonly mode = signal<EditorMode>('edit');
   readonly placement = signal<PlacementKind | null>(null);
@@ -122,7 +132,9 @@ export class EditorStore {
   );
   readonly blockingIssues = computed(() => [
     ...this.issues().filter((i) => i.blocking),
-    ...this.serverIssues().filter((s) => !this.issues().some((i) => i.code === s.code && sameIds(i.ids, s.ids))),
+    ...this.serverIssues().filter(
+      (s) => !this.issues().some((i) => i.code === s.code && sameIds(i.ids, s.ids)),
+    ),
   ]);
   /** Every id that should be drawn as problematic (red). */
   readonly issueIds = computed<ReadonlySet<string>>(() => {
@@ -138,13 +150,20 @@ export class EditorStore {
   /** Replaces the whole document (new room, load) and clears history. */
   reset(
     doc: RoomDoc,
-    opts: { saved?: boolean; versionNo?: number | null; name?: string; readOnly?: boolean } = {},
+    opts: {
+      saved?: boolean;
+      versionNo?: number | null;
+      name?: string;
+      readOnly?: boolean;
+      roomType?: RoomTypeId | null;
+    } = {},
   ): void {
     this.gestureStart = null;
     this.room.set(doc);
     this.savedRoom.set(opts.saved ? doc : null);
     this.versionNo.set(opts.versionNo ?? null);
     if (opts.name) this.roomName.set(opts.name);
+    this.roomType.set(opts.roomType ?? null);
     this.past.set([]);
     this.future.set([]);
     this.selection.set(null);
@@ -277,7 +296,9 @@ export class EditorStore {
       return;
     }
     const id = primary && ids.includes(primary) ? primary : ids[ids.length - 1];
-    this.selection.set(ids.length === 1 ? { kind: 'furniture', id } : { kind: 'furniture', id, ids: [...ids] });
+    this.selection.set(
+      ids.length === 1 ? { kind: 'furniture', id } : { kind: 'furniture', id, ids: [...ids] },
+    );
   }
 
   /** The selected boxes (all of a group), or none. */
@@ -290,7 +311,11 @@ export class EditorStore {
   toggleFurniture(id: string): void {
     const ids = this.selectedFurniture();
     if (!ids.length) return this.selectBoxes([id]);
-    if (ids.includes(id)) this.selectBoxes(ids.filter((x) => x !== id), this.selection()?.id);
+    if (ids.includes(id))
+      this.selectBoxes(
+        ids.filter((x) => x !== id),
+        this.selection()?.id,
+      );
     else this.selectBoxes([...ids, id], id);
   }
 
@@ -406,7 +431,11 @@ export class EditorStore {
 
   private selectedPanel(): Selection | null {
     const sel = this.selection();
-    return (sel?.kind === 'floor' || sel?.kind === 'ceiling') && !this.readOnly() && !this.gestureStart ? sel : null;
+    return (sel?.kind === 'floor' || sel?.kind === 'ceiling') &&
+      !this.readOnly() &&
+      !this.gestureStart
+      ? sel
+      : null;
   }
 
   /** Slices the selected floor/ceiling panel in two across its longer side; the new half is selected. */
@@ -476,7 +505,8 @@ export class EditorStore {
   deleteSelectedObject(): void {
     const sel = this.selection();
     if (sel?.kind === 'furniture') {
-      if (this.apply((doc) => deleteFurnitureGroup(doc, selectedIds(sel)))) this.selection.set(null);
+      if (this.apply((doc) => deleteFurnitureGroup(doc, selectedIds(sel))))
+        this.selection.set(null);
       return;
     }
     if (sel?.kind !== 'source' && sel?.kind !== 'receiver') return;

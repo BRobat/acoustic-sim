@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -15,7 +16,9 @@ import { OPENING_DEFAULTS } from '../editor/room-model/openings';
 import { QUICK_WALLS, QuickOpening, quickRoomDoc } from '../editor/room-model/quick-room';
 import { isRejection } from '../editor/room-model/types';
 import { ViewportComponent } from '../scene/viewport.component';
-import { DemoForm, DemoStore, ROOM_TYPES } from './demo.store';
+import { DemoForm, DemoStore } from './demo.store';
+import { ROOM_TYPE_IDS } from '../acoustics/targets';
+import { I18nService } from '../i18n/i18n.service';
 import { BUILT_IN } from '../core/api/built-in-materials';
 
 /**
@@ -33,9 +36,10 @@ export class DemoPageComponent {
   protected readonly demo = inject(DemoStore);
   protected readonly editor = inject(EditorStore);
   private readonly materials = inject(MaterialsStore);
+  protected readonly i18n = inject(I18nService);
   private readonly viewport = viewChild(ViewportComponent);
 
-  protected readonly roomTypes = ROOM_TYPES;
+  protected readonly roomTypes = ROOM_TYPE_IDS;
   protected readonly walls = QUICK_WALLS;
   protected readonly error = signal<string | null>(null);
 
@@ -50,9 +54,18 @@ export class DemoPageComponent {
   constructor() {
     this.materials.useLibrary();
     const doc = this.demo.doc();
-    if (this.demo.step() === 'review' && doc) this.editor.reset(doc, { name: 'Demo room' });
-    // Keep every edit made in the review step.
+    if (this.demo.step() === 'review' && doc)
+      this.editor.reset(doc, {
+        name: this.i18n.t('demo.roomName'),
+        roomType: this.demo.form().roomType,
+      });
+    // Keep every edit made in the review step, including a room type changed on the estimate card.
     effect(() => this.demo.keep(this.editor.room()));
+    effect(() => {
+      const type = this.editor.roomType();
+      if (this.demo.step() === 'review' && type && type !== untracked(this.demo.form).roomType)
+        this.demo.updateForm({ roomType: type });
+    });
   }
 
   protected num(v: string): number {
@@ -88,24 +101,20 @@ export class DemoPageComponent {
       this.error.set(result.reason);
       return;
     }
-    this.editor.reset(result, { name: 'Demo room' });
+    this.editor.reset(result, {
+      name: this.i18n.t('demo.roomName'),
+      roomType: this.demo.form().roomType,
+    });
     this.demo.review(result);
   }
 
   protected backToForm(): void {
-    if (
-      this.editor.past().length &&
-      !confirm(
-        'Going back rebuilds the room from the form. Changes made in the 3D review will be lost.',
-      )
-    )
-      return;
+    if (this.editor.past().length && !confirm(this.i18n.t('demo.confirm.backToForm'))) return;
     this.demo.backToForm();
   }
 
   protected startOver(): void {
-    if (!confirm('Start over with a new room? This clears the demo room saved in this browser.'))
-      return;
+    if (!confirm(this.i18n.t('demo.confirm.startOver'))) return;
     this.demo.startOver();
     this.error.set(null);
   }

@@ -1,3 +1,4 @@
+import { isRoomTypeId } from '../../../acoustics/targets';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { allLoops, leaves, roomFromJson, validate } from '../../../editor/room-model';
@@ -21,6 +22,7 @@ import { fail, notFound, readMock, respond, writeMock } from './mock-storage';
 interface MockRoom {
   id: string;
   name: string;
+  roomType?: string | null;
   createdAt: string;
   updatedAt: string;
   versions: VersionDto[];
@@ -39,7 +41,13 @@ export class MockRoomsApi implements RoomsApi {
   list(): Observable<RoomSummaryDto[]> {
     const list = [...this.rooms]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((r) => ({ id: r.id, name: r.name, latestVersionNo: latest(r).versionNo, updatedAt: r.updatedAt }));
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        roomType: r.roomType ?? null,
+        latestVersionNo: latest(r).versionNo,
+        updatedAt: r.updatedAt,
+      }));
     return respond(list);
   }
 
@@ -47,10 +55,13 @@ export class MockRoomsApi implements RoomsApi {
     const url = '/api/rooms';
     const invalid = this.validationProblem(req.geometry);
     if (invalid) return fail(url, 422, invalid);
+    if (req.roomType != null && !isRoomTypeId(req.roomType))
+      return fail(url, 422, roomTypeProblem(req.roomType));
     const now = new Date().toISOString();
     const room: MockRoom = {
       id: crypto.randomUUID(),
       name: req.name,
+      roomType: req.roomType ?? null,
       createdAt: now,
       updatedAt: now,
       versions: [this.version(1, req.geometry, now)],
@@ -65,13 +76,31 @@ export class MockRoomsApi implements RoomsApi {
     if (!r) return notFound(`/api/rooms/${id}`);
     const { id: rid, name, createdAt, updatedAt } = r;
     const v = latest(r);
-    return respond({ id: rid, name, latestVersionNo: v.versionNo, createdAt, updatedAt, geometry: v.geometry });
+    return respond({
+      id: rid,
+      name,
+      roomType: r.roomType ?? null,
+      latestVersionNo: v.versionNo,
+      createdAt,
+      updatedAt,
+      geometry: v.geometry,
+    });
   }
 
   rename(id: string, name: string): Observable<void> {
     const r = this.find(id);
     if (!r) return notFound(`/api/rooms/${id}`);
     r.name = name;
+    r.updatedAt = new Date().toISOString();
+    this.persist();
+    return respond(undefined);
+  }
+
+  setRoomType(id: string, roomType: string): Observable<void> {
+    const r = this.find(id);
+    if (!r) return notFound(`/api/rooms/${id}`);
+    if (!isRoomTypeId(roomType)) return fail(`/api/rooms/${id}`, 422, roomTypeProblem(roomType));
+    r.roomType = roomType;
     r.updatedAt = new Date().toISOString();
     this.persist();
     return respond(undefined);
@@ -87,7 +116,13 @@ export class MockRoomsApi implements RoomsApi {
   listVersions(id: string): Observable<VersionSummaryDto[]> {
     const r = this.find(id);
     if (!r) return notFound(`/api/rooms/${id}/versions`);
-    return respond(r.versions.map((v) => ({ versionNo: v.versionNo, createdAt: v.createdAt, hasResults: false })));
+    return respond(
+      r.versions.map((v) => ({
+        versionNo: v.versionNo,
+        createdAt: v.createdAt,
+        hasResults: false,
+      })),
+    );
   }
 
   getVersion(id: string, versionNo: number): Observable<VersionDto> {
@@ -136,7 +171,11 @@ export class MockRoomsApi implements RoomsApi {
     const doc = roomFromJson(geometry);
     const walls = allLoops(doc).flatMap((l) => l.walls);
     const panels = [...leaves(doc.floor), ...leaves(doc.ceiling)];
-    const used = new Set([...panels.map((p) => p.materialId), ...walls.map((w) => w.materialId), ...doc.furniture.map((f) => f.materialId)]);
+    const used = new Set([
+      ...panels.map((p) => p.materialId),
+      ...walls.map((w) => w.materialId),
+      ...doc.furniture.map((f) => f.materialId),
+    ]);
     const materialsSnapshot: MaterialSnapshotDto[] = this.materials
       .all()
       .filter((m) => used.has(m.id))
@@ -151,6 +190,15 @@ export class MockRoomsApi implements RoomsApi {
   private persist(): void {
     writeMock('rooms', this.rooms);
   }
+}
+
+/** Same answer as the backend for an unknown room type. */
+function roomTypeProblem(roomType: string): ProblemDetails {
+  return {
+    type: 'https://acoustic-sim/errors/validation',
+    title: 'Room is invalid',
+    errors: [{ code: 'room.unknown_type', message: `Unknown room type '${roomType}'`, ids: [] }],
+  };
 }
 
 function latest(r: MockRoom): VersionDto {

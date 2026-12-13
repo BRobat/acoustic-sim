@@ -36,6 +36,8 @@ public static class ErrorCodes
     public const string MaterialNotFound = "material.not_found";
     public const string MaterialOutOfRange = "material.out_of_range";
 
+    public const string UnknownRoomType = "room.unknown_type";
+
     public const string EnvironmentOutOfRange = "environment.out_of_range";
     public const string HeatmapOutOfRange = "heatmap.out_of_range";
 

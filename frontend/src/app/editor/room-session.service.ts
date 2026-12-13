@@ -1,3 +1,4 @@
+import { RoomTypeId, isRoomTypeId } from '../acoustics/targets';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { GeometryDto, VersionSummaryDto } from '../core/api/dto';
@@ -76,7 +77,12 @@ export class RoomSessionService {
       const doc = fromServer(room.geometry);
       this.latestDoc = doc;
       this.latestVersionNo.set(room.latestVersionNo);
-      this.store.reset(doc, { saved: true, versionNo: room.latestVersionNo, name: room.name });
+      this.store.reset(doc, {
+        saved: true,
+        versionNo: room.latestVersionNo,
+        name: room.name,
+        roomType: isRoomTypeId(room.roomType) ? room.roomType : null,
+      });
       this.status.set('ready');
       void this.refreshVersions();
       if (versionNo && versionNo !== room.latestVersionNo) await this.viewVersion(versionNo);
@@ -100,7 +106,8 @@ export class RoomSessionService {
     const gen = this.generation;
     try {
       const list = await firstValueFrom(this.api.listVersions(id));
-      if (gen === this.generation) this.versions.set([...list].sort((a, b) => b.versionNo - a.versionNo));
+      if (gen === this.generation)
+        this.versions.set([...list].sort((a, b) => b.versionNo - a.versionNo));
     } catch {
       // The dropdown just stays as it was.
     }
@@ -118,7 +125,9 @@ export class RoomSessionService {
     const gen = this.generation;
     this.saving.set(true);
     try {
-      const { versionNo } = await firstValueFrom(this.api.saveVersion(id, { geometry: roomToJson(doc), basedOnVersionNo }));
+      const { versionNo } = await firstValueFrom(
+        this.api.saveVersion(id, { geometry: roomToJson(doc), basedOnVersionNo }),
+      );
       if (gen !== this.generation) return false;
       this.store.markSaved(doc, versionNo);
       this.latestDoc = doc;
@@ -133,7 +142,9 @@ export class RoomSessionService {
       const issues = validationIssues(err);
       if (issues.length) {
         this.store.serverIssues.set(issues);
-        this.toast.error(`The server rejected the room: ${issues.map((i) => i.message).join('; ')}`);
+        this.toast.error(
+          `The server rejected the room: ${issues.map((i) => i.message).join('; ')}`,
+        );
       } else {
         this.toast.error(describeError(err, 'Could not save'));
       }
@@ -185,6 +196,21 @@ export class RoomSessionService {
     }
   }
 
+  /** Sets what the room is used for, saved right away when a room is open (room metadata, not versioned). */
+  async setRoomType(roomType: RoomTypeId): Promise<void> {
+    const previous = this.store.roomType();
+    if (roomType === previous) return;
+    this.store.roomType.set(roomType);
+    const id = this.roomId();
+    if (!id || this.status() !== 'ready') return; // the demo, or no room on the server
+    try {
+      await firstValueFrom(this.api.setRoomType(id, roomType));
+    } catch (err) {
+      this.store.roomType.set(previous);
+      this.toast.error(describeError(err, 'Could not save the room type'));
+    }
+  }
+
   /** Shows an older version read-only (or returns to the latest). */
   async viewVersion(versionNo: number): Promise<void> {
     const id = this.roomId();
@@ -200,7 +226,12 @@ export class RoomSessionService {
       if (gen !== this.generation) return;
       this.materials.addSnapshot(v.materialsSnapshot);
       const doc = fromServer(v.geometry);
-      this.store.reset(doc, { saved: true, versionNo: v.versionNo, readOnly: true });
+      this.store.reset(doc, {
+        saved: true,
+        versionNo: v.versionNo,
+        readOnly: true,
+        roomType: this.store.roomType(), // metadata, the same for every version
+      });
       this.viewingVersionNo.set(v.versionNo);
     } catch (err) {
       this.toast.error(describeError(err, `Could not load version ${versionNo}`));
@@ -220,7 +251,11 @@ export class RoomSessionService {
 
   backToLatest(): void {
     if (!this.latestDoc) return;
-    this.store.reset(this.latestDoc, { saved: true, versionNo: this.latestVersionNo() });
+    this.store.reset(this.latestDoc, {
+      saved: true,
+      versionNo: this.latestVersionNo(),
+      roomType: this.store.roomType(),
+    });
     this.viewingVersionNo.set(null);
   }
 

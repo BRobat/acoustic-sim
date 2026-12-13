@@ -20,6 +20,8 @@ export interface RoomsApi {
   create(req: CreateRoomRequest): Observable<CreateRoomResponse>;
   get(id: string): Observable<RoomDto>;
   rename(id: string, name: string): Observable<void>;
+  /** Room metadata, not versioned (like the name). */
+  setRoomType(id: string, roomType: string): Observable<void>;
   delete(id: string): Observable<void>;
   listVersions(id: string): Observable<VersionSummaryDto[]>;
   getVersion(id: string, versionNo: number): Observable<VersionDto>;
@@ -44,6 +46,10 @@ export class HttpRoomsApi implements RoomsApi {
 
   rename(id: string, name: string): Observable<void> {
     return this.http.patch<void>(`/api/rooms/${enc(id)}`, { name });
+  }
+
+  setRoomType(id: string, roomType: string): Observable<void> {
+    return this.http.patch<void>(`/api/rooms/${enc(id)}`, { roomType });
   }
 
   delete(id: string): Observable<void> {

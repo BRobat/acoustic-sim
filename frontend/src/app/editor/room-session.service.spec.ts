@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, throwError } from 'rxjs';
 import { DEFAULT_ROOM_MATERIALS } from '../core/api/built-in-materials';
 import { MockRoomsApi } from '../core/api/mock/mock-rooms.api';
 import { DialogService } from '../core/ui/dialog.service';
@@ -21,7 +21,11 @@ describe('RoomSessionService (against the mock API)', () => {
     store = TestBed.inject(EditorStore);
     session = TestBed.inject(RoomSessionService);
     dialogs = TestBed.inject(DialogService);
-    roomId = (await firstValueFrom(api.create({ name: 'Lab', geometry: createDefaultRoom(DEFAULT_ROOM_MATERIALS) }))).id;
+    roomId = (
+      await firstValueFrom(
+        api.create({ name: 'Lab', geometry: createDefaultRoom(DEFAULT_ROOM_MATERIALS) }),
+      )
+    ).id;
     await session.open(roomId);
   });
 
@@ -33,6 +37,26 @@ describe('RoomSessionService (against the mock API)', () => {
     expect(store.versionNo()).toBe(1);
     expect(store.dirty()).toBe(false);
     expect(session.canSave()).toBe(false);
+  });
+
+  it('room type: null until chosen, saved right away as metadata, kept across versions', async () => {
+    expect(store.roomType()).toBeNull();
+    await session.setRoomType('bedroom');
+    expect(store.roomType()).toBe('bedroom');
+    expect((await firstValueFrom(api.get(roomId))).roomType).toBe('bedroom');
+    // Not versioned: saving geometry does not touch it, and reopening restores it.
+    store.apply((d) => setHeight(d, 4));
+    expect(await session.save()).toBe(true);
+    await session.open(roomId);
+    expect(store.roomType()).toBe('bedroom');
+    await session.viewVersion(1);
+    expect(store.roomType()).toBe('bedroom');
+  });
+
+  it('room type: a failed save reverts it', async () => {
+    vi.spyOn(api, 'setRoomType').mockReturnValue(throwError(() => new Error('offline')));
+    await session.setRoomType('cafe');
+    expect(store.roomType()).toBeNull();
   });
 
   it('saves an edit as the next version', async () => {

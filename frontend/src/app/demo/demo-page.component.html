@@ -1,18 +1,20 @@
+@let t = i18n.t;
 <header class="flex items-center gap-4 border-b border-slate-700 bg-slate-900 px-4 py-2">
-  <span class="text-sm font-semibold tracking-tight text-sky-400">Acoustic comfort check</span>
-  <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300"
-    >Demo · saved in this browser only</span
+  <span class="text-sm font-semibold tracking-tight text-sky-400">{{ t('app.title') }}</span>
+  <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">{{ t('demo.badge') }}</span>
+  <ol
+    class="ml-4 flex items-center gap-2 text-xs text-slate-400"
+    [attr.aria-label]="t('demo.steps')"
   >
-  <ol class="ml-4 flex items-center gap-2 text-xs text-slate-400" aria-label="Steps">
-    <li [class.text-sky-300]="demo.step() === 'describe'">1 Describe the room</li>
+    <li [class.text-sky-300]="demo.step() === 'describe'">{{ t('demo.step.describe') }}</li>
     <li aria-hidden="true">→</li>
-    <li [class.text-sky-300]="demo.step() === 'review'">2 Review and adjust</li>
+    <li [class.text-sky-300]="demo.step() === 'review'">{{ t('demo.step.review') }}</li>
   </ol>
   <div class="ml-auto flex items-center gap-2">
     @if (demo.step() === 'review') {
       <button
         class="btn"
-        title="Undo (Ctrl/Cmd+Z)"
+        [title]="t('demo.undo')"
         [disabled]="!editor.canUndo()"
         (click)="editor.undo()"
       >
@@ -20,16 +22,16 @@
       </button>
       <button
         class="btn"
-        title="Redo (Shift+Ctrl/Cmd+Z)"
+        [title]="t('demo.redo')"
         [disabled]="!editor.canRedo()"
         (click)="editor.redo()"
       >
         ↷
       </button>
-      <button class="btn" (click)="backToForm()">← Room details</button>
+      <button class="btn" (click)="backToForm()">{{ t('demo.backToForm') }}</button>
     }
-    <button class="btn" (click)="startOver()">Start over</button>
-    <a class="text-xs text-sky-400 hover:underline" routerLink="/login">Sign in</a>
+    <button class="btn" (click)="startOver()">{{ t('demo.startOver') }}</button>
+    <a class="text-xs text-sky-400 hover:underline" routerLink="/login">{{ t('demo.signIn') }}</a>
   </div>
 </header>
 
@@ -39,25 +41,26 @@
     <main class="flex-1 overflow-y-auto bg-slate-950 px-4 py-8">
       <form class="mx-auto max-w-2xl space-y-6" (submit)="$event.preventDefault(); build()">
         <div>
-          <h1 class="text-xl font-semibold">Describe the room</h1>
+          <h1 class="text-xl font-semibold">{{ t('demo.describe.title') }}</h1>
           <p class="mt-1 text-sm text-slate-400">
-            A rectangular room in a few fields. Next you'll see the model and can correct anything,
-            including L-shapes.
+            {{ t('demo.describe.intro') }}
           </p>
         </div>
 
         <section class="panel-section rounded-md border border-slate-700">
           <label class="block">
-            <span class="field-label">Room type</span>
+            <span class="field-label">{{ t('demo.field.roomType') }}</span>
             <select class="input" (change)="set('roomType', $any($event.target).value)">
-              @for (t of roomTypes; track t.id) {
-                <option [value]="t.id" [selected]="f.roomType === t.id">{{ t.label }}</option>
+              @for (id of roomTypes; track id) {
+                <option [value]="id" [selected]="f.roomType === id">
+                  {{ t($any('roomType.' + id)) }}
+                </option>
               }
             </select>
           </label>
           <div class="mt-4 grid grid-cols-3 gap-3">
             <label>
-              <span class="field-label">Length (m)</span>
+              <span class="field-label">{{ t('demo.field.length') }}</span>
               <input
                 class="input"
                 type="number"
@@ -68,7 +71,7 @@
               />
             </label>
             <label>
-              <span class="field-label">Width (m)</span>
+              <span class="field-label">{{ t('demo.field.width') }}</span>
               <input
                 class="input"
                 type="number"
@@ -79,7 +82,7 @@
               />
             </label>
             <label>
-              <span class="field-label">Ceiling height (m)</span>
+              <span class="field-label">{{ t('demo.field.height') }}</span>
               <input
                 class="input"
                 type="number"
@@ -93,10 +96,10 @@
         </section>
 
         <section class="panel-section rounded-md border border-slate-700">
-          <h2 class="panel-title">Surfaces</h2>
+          <h2 class="panel-title">{{ t('demo.surfaces') }}</h2>
           <div class="grid grid-cols-3 gap-3">
             <label>
-              <span class="field-label">Floor</span>
+              <span class="field-label">{{ t('demo.field.floor') }}</span>
               <select class="input" (change)="set('floorMaterialId', $any($event.target).value)">
                 @for (m of floorMaterials(); track m.id) {
                   <option [value]="m.id" [selected]="f.floorMaterialId === m.id">
@@ -106,7 +109,7 @@
               </select>
             </label>
             <label>
-              <span class="field-label">Walls</span>
+              <span class="field-label">{{ t('demo.field.walls') }}</span>
               <select class="input" (change)="set('wallMaterialId', $any($event.target).value)">
                 @for (m of wallMaterials(); track m.id) {
                   <option [value]="m.id" [selected]="f.wallMaterialId === m.id">
@@ -116,7 +119,7 @@
               </select>
             </label>
             <label>
-              <span class="field-label">Ceiling</span>
+              <span class="field-label">{{ t('demo.field.ceiling') }}</span>
               <select class="input" (change)="set('ceilingMaterialId', $any($event.target).value)">
                 @for (m of ceilingMaterials(); track m.id) {
                   <option [value]="m.id" [selected]="f.ceilingMaterialId === m.id">
@@ -129,25 +132,29 @@
         </section>
 
         <section class="panel-section rounded-md border border-slate-700">
-          <h2 class="panel-title">Windows and doors</h2>
+          <h2 class="panel-title">{{ t('demo.openings') }}</h2>
           @for (o of f.openings; track $index; let i = $index) {
             <div class="mb-2 grid grid-cols-[6rem_1fr_1fr_1fr_1fr_auto] items-end gap-2">
-              <span class="pb-2 text-sm">{{ o.kind === 'door' ? 'Door' : 'Window' }}</span>
+              <span class="pb-2 text-sm">{{
+                o.kind === 'door' ? t('demo.opening.door') : t('demo.opening.window')
+              }}</span>
               <label>
-                <span class="field-label">Wall</span>
+                <span class="field-label">{{ t('demo.field.wall') }}</span>
                 <select
                   class="input"
                   (change)="updateOpening(i, { wall: +$any($event.target).value })"
                 >
                   @for (w of walls; track w; let k = $index) {
                     <option [value]="k" [selected]="o.wall === k">
-                      {{ w }} ({{ k % 2 === 0 ? f.length : f.width }} m)
+                      {{
+                        t('demo.wallOption', { wall: w, length: k % 2 === 0 ? f.length : f.width })
+                      }}
                     </option>
                   }
                 </select>
               </label>
               <label>
-                <span class="field-label">Width (m)</span>
+                <span class="field-label">{{ t('demo.field.openingWidth') }}</span>
                 <input
                   class="input"
                   type="number"
@@ -158,7 +165,7 @@
                 />
               </label>
               <label>
-                <span class="field-label">Height (m)</span>
+                <span class="field-label">{{ t('demo.field.openingHeight') }}</span>
                 <input
                   class="input"
                   type="number"
@@ -169,7 +176,7 @@
                 />
               </label>
               <label>
-                <span class="field-label">Material</span>
+                <span class="field-label">{{ t('demo.field.material') }}</span>
                 <select
                   class="input"
                   (change)="updateOpening(i, { materialId: $any($event.target).value })"
@@ -182,22 +189,30 @@
                   }
                 </select>
               </label>
-              <button type="button" class="btn mb-0.5" title="Remove" (click)="removeOpening(i)">
+              <button
+                type="button"
+                class="btn mb-0.5"
+                [title]="t('demo.remove')"
+                (click)="removeOpening(i)"
+              >
                 ✕
               </button>
             </div>
           } @empty {
             <p class="mb-2 text-xs text-slate-400">
-              No windows or doors yet. Most rooms have at least one.
+              {{ t('demo.openings.none') }}
             </p>
           }
           <div class="mt-2 flex gap-2">
-            <button type="button" class="btn" (click)="addOpening('window')">+ Window</button>
-            <button type="button" class="btn" (click)="addOpening('door')">+ Door</button>
+            <button type="button" class="btn" (click)="addOpening('window')">
+              {{ t('demo.addWindow') }}
+            </button>
+            <button type="button" class="btn" (click)="addOpening('door')">
+              {{ t('demo.addDoor') }}
+            </button>
           </div>
           <p class="mt-2 text-xs text-slate-400">
-            Walls 1 and 3 run along the length, walls 2 and 4 along the width. Windows start 0.9 m
-            above the floor; you can move them in the next step.
+            {{ t('demo.openings.help') }}
           </p>
         </section>
 
@@ -209,9 +224,9 @@
             {{ e }}
           </p>
         }
-        <button type="submit" class="btn btn-primary w-full py-2">Build the room →</button>
+        <button type="submit" class="btn btn-primary w-full py-2">{{ t('demo.build') }}</button>
         <p class="text-xs text-slate-500">
-          Results are design-guidance estimates, not certified acoustic compliance.
+          {{ t('app.disclaimer') }}
         </p>
       </form>
     </main>
@@ -223,16 +238,15 @@
         <div
           class="pointer-events-none absolute top-3 left-3 max-w-sm rounded-md bg-slate-900/90 px-3 py-2 text-xs text-slate-300 shadow"
         >
-          Check the model. Click a wall, the floor or the ceiling to correct its material, windows
-          and doors; drag walls and corners to change the shape.
+          {{ t('demo.review.help') }}
         </div>
         <div class="pointer-events-none absolute bottom-2 left-3 text-xs text-slate-500">
-          Drag: orbit · Right-drag: pan · Wheel: zoom · F: frame room
+          {{ t('demo.review.controls') }}
         </div>
       </main>
       <aside
         class="w-80 shrink-0 overflow-y-auto border-l border-slate-700 bg-slate-900"
-        aria-label="Properties"
+        [attr.aria-label]="t('demo.properties')"
       >
         <app-properties-panel />
       </aside>

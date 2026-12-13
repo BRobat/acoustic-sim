@@ -42,6 +42,8 @@ export type GeometryDto = RoomDocJson;
 export interface RoomSummaryDto {
   id: string;
   name: string;
+  /** One of `ROOM_TYPE_IDS`, or null when not chosen yet. */
+  roomType: string | null;
   latestVersionNo: number;
   updatedAt: string;
 }
@@ -50,6 +52,7 @@ export interface RoomSummaryDto {
 export interface RoomDto {
   id: string;
   name: string;
+  roomType: string | null;
   latestVersionNo: number;
   createdAt: string;
   updatedAt: string;
@@ -59,6 +62,7 @@ export interface RoomDto {
 /** Body of `POST /api/rooms`. */
 export interface CreateRoomRequest {
   name: string;
+  roomType?: string | null;
   geometry: GeometryDto;
 }
 

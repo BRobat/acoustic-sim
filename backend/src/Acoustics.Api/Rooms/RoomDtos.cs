@@ -4,18 +4,23 @@ using Acoustics.Domain.Materials;
 
 namespace Acoustics.Api.Rooms;
 
-public sealed record RoomSummaryDto(Guid Id, string Name, int LatestVersionNo, DateTimeOffset UpdatedAt);
+public sealed record RoomSummaryDto(Guid Id, string Name, string? RoomType, int LatestVersionNo, DateTimeOffset UpdatedAt);
 
 public sealed record RoomDetailDto(
-    Guid Id, string Name, int LatestVersionNo, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, RoomGeometry Geometry);
+    Guid Id, string Name, string? RoomType, int LatestVersionNo, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    RoomGeometry Geometry);
 
 public sealed record CreateRoomRequest(
     [Required, StringLength(200, MinimumLength = 1)] string Name,
-    [Required] RoomGeometry Geometry);
+    [Required] RoomGeometry Geometry,
+    [StringLength(Acoustics.Domain.Rooms.RoomTypes.MaxLength)] string? RoomType = null);
 
 public sealed record CreateRoomResponse(Guid Id, int VersionNo);
 
-public sealed record RenameRoomRequest([Required, StringLength(200, MinimumLength = 1)] string Name);
+/// <summary>Body of <c>PATCH /api/rooms/{id}</c>: room metadata (not versioned). Fields left out stay as they are.</summary>
+public sealed record UpdateRoomRequest(
+    [StringLength(200, MinimumLength = 1)] string? Name = null,
+    [StringLength(Acoustics.Domain.Rooms.RoomTypes.MaxLength)] string? RoomType = null);
 
 public sealed record VersionSummaryDto(int VersionNo, DateTimeOffset CreatedAt, bool HasResults);
 

@@ -5,10 +5,12 @@ export type Palette = 'red-green' | 'colour-blind';
 interface Prefs {
   palette: Palette;
   showCeiling: boolean;
+  /** Which market's room-type targets the verdict uses (`shared/targets/room-types.json`). */
+  targetsMarket: string;
 }
 
 const KEY = 'acoustic-sim.prefs';
-const DEFAULTS: Prefs = { palette: 'red-green', showCeiling: false };
+const DEFAULTS: Prefs = { palette: 'red-green', showCeiling: false, targetsMarket: 'default' };
 
 function load(): Prefs {
   try {
@@ -25,6 +27,7 @@ export class SettingsService {
   private readonly initial = load();
   readonly palette = signal<Palette>(this.initial.palette);
   readonly showCeiling = signal(this.initial.showCeiling);
+  readonly targetsMarket = signal(this.initial.targetsMarket);
 
   /** FDTD and rays colours (spec §8.1). */
   colours() {
@@ -35,7 +38,11 @@ export class SettingsService {
 
   constructor() {
     effect(() => {
-      const prefs: Prefs = { palette: this.palette(), showCeiling: this.showCeiling() };
+      const prefs: Prefs = {
+        palette: this.palette(),
+        showCeiling: this.showCeiling(),
+        targetsMarket: this.targetsMarket(),
+      };
       try {
         localStorage.setItem(KEY, JSON.stringify(prefs));
       } catch {

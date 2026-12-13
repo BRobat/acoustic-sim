@@ -16,6 +16,8 @@ insulation between flats or neighbour noise.
 | `backend/` | .NET 10 API (rooms, materials, sign-in) and the detailed solvers (currently hidden in the UI). |
 | `shared/materials/library.json` | Built-in material library with a citation for every entry. |
 | `shared/reference-cases/rt60/` | Hand-checked RT60 cases, run by both the frontend and backend tests. |
+| `shared/targets/room-types.json` | Room-type targets for the verdict, per market, with sources and what they cover. |
+| `frontend/src/app/i18n/` | Runtime translations (English filled, Polish ready to fill). |
 | `CHANGELOG.md` | What changed, per step. |
 
 ## Running
@@ -45,6 +47,19 @@ cd backend && dotnet test   # the API tests need Docker (Testcontainers starts P
 2. Mirror it in `backend/src/Acoustics.Infrastructure/Persistence/BuiltInMaterials.cs` and add an EF migration
    (`dotnet ef migrations add <Name> --project src/Acoustics.Infrastructure --startup-project src/Acoustics.Api`).
 3. Tests check that the library is well-formed and that the backend seed matches it.
+
+## Changing a target or adding a market
+
+Targets live in `shared/targets/room-types.json`. Each entry says what kind of number it is (`basis`: `guidance`,
+`adapted-from-standard` or `standard`), cites its sources (`references`, each with what it actually `covers`) and
+stays `checkedAgainstSource: false` until someone has compared it with the printed source. A market can `extend`
+another and override only some room types. Tests check the file's shape; the backend checks the room-type ids.
+
+## Translating
+
+Core texts (warnings, verdicts, room types) are in `frontend/src/app/acoustics/messages.en.ts`, UI texts in
+`frontend/src/app/i18n/ui.en.ts`. Fill the matching `*.pl.ts` files; missing keys fall back to English, and a test
+fails if a translation uses a key or `{placeholder}` the English file does not have.
 
 ## Adding a reference case
 

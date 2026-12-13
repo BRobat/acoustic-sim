@@ -2,6 +2,7 @@ using Acoustics.Api.Materials;
 using Acoustics.Domain.Errors;
 using Acoustics.Domain.Geometry;
 using Acoustics.Domain.Materials;
+using Acoustics.Domain.Rooms;
 using Acoustics.Domain.Validation;
 using Acoustics.Domain;
 using Acoustics.Infrastructure.Blobs;
@@ -17,7 +18,8 @@ public interface IRoomService
     Task<IReadOnlyList<RoomSummaryDto>> ListAsync(Guid userId, CancellationToken ct);
     Task<CreateRoomResponse> CreateAsync(Guid userId, CreateRoomRequest request, CancellationToken ct);
     Task<RoomDetailDto> GetAsync(Guid userId, Guid roomId, CancellationToken ct);
-    Task RenameAsync(Guid userId, Guid roomId, string name, CancellationToken ct);
+    /// <summary>Renames the room and/or sets its room type (metadata, not versioned).</summary>
+    Task UpdateAsync(Guid userId, Guid roomId, UpdateRoomRequest request, CancellationToken ct);
     Task DeleteAsync(Guid userId, Guid roomId, CancellationToken ct);
     Task<IReadOnlyList<VersionSummaryDto>> ListVersionsAsync(Guid userId, Guid roomId, CancellationToken ct);
     Task<SaveVersionResponse> SaveVersionAsync(Guid userId, Guid roomId, SaveVersionRequest request, CancellationToken ct);
@@ -36,11 +38,12 @@ public sealed class RoomService(
         await db.Rooms.AsNoTracking()
             .Where(r => r.OwnerId == userId)
             .OrderByDescending(r => r.UpdatedAt)
-            .Select(r => new RoomSummaryDto(r.Id, r.Name, r.LatestVersionNo, r.UpdatedAt))
+            .Select(r => new RoomSummaryDto(r.Id, r.Name, r.RoomType, r.LatestVersionNo, r.UpdatedAt))
             .ToListAsync(ct);
 
     public async Task<CreateRoomResponse> CreateAsync(Guid userId, CreateRoomRequest request, CancellationToken ct)
     {
+        RoomTypes.EnsureValid(request.RoomType);
         var (geometry, snapshot) = await PrepareAsync(userId, request.Geometry, ct);
         var now = clock.GetUtcNow();
 
@@ -49,6 +52,7 @@ public sealed class RoomService(
             Id = Guid.CreateVersion7(),
             OwnerId = userId,
             Name = request.Name.Trim(),
+            RoomType = request.RoomType,
             LatestVersionNo = 1,
             CreatedAt = now,
             UpdatedAt = now,
@@ -64,19 +68,26 @@ public sealed class RoomService(
         await db.Rooms.AsNoTracking()
             .Where(r => r.Id == roomId && r.OwnerId == userId)
             .Select(r => new RoomDetailDto(
-                r.Id, r.Name, r.LatestVersionNo, r.CreatedAt, r.UpdatedAt,
+                r.Id, r.Name, r.RoomType, r.LatestVersionNo, r.CreatedAt, r.UpdatedAt,
                 r.Versions.Single(v => v.VersionNo == r.LatestVersionNo).Geometry))
             .FirstOrDefaultAsync(ct)
         ?? throw new NotFoundException("Room", roomId);
 
-    public async Task RenameAsync(Guid userId, Guid roomId, string name, CancellationToken ct)
+    public async Task UpdateAsync(Guid userId, Guid roomId, UpdateRoomRequest request, CancellationToken ct)
     {
-        int updated = await db.Rooms
-            .Where(r => r.Id == roomId && r.OwnerId == userId)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Name, name.Trim())
-                .SetProperty(r => r.UpdatedAt, clock.GetUtcNow()), ct);
-        if (updated == 0) throw new NotFoundException("Room", roomId);
+        var name = request.Name?.Trim();
+        if (name is null && request.RoomType is null)
+            throw new BadHttpRequestException("Nothing to update: send 'name' and/or 'roomType'.");
+        if (name is { Length: 0 })
+            throw new BadHttpRequestException("'name' must not be blank.");
+        RoomTypes.EnsureValid(request.RoomType);
+
+        var room = await db.Rooms.FirstOrDefaultAsync(r => r.Id == roomId && r.OwnerId == userId, ct)
+            ?? throw new NotFoundException("Room", roomId);
+        if (name is not null) room.Name = name;
+        if (request.RoomType is not null) room.RoomType = request.RoomType;
+        room.UpdatedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task DeleteAsync(Guid userId, Guid roomId, CancellationToken ct)

@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "notes": [
+    "Targets for the plain-language verdict, one entry per room type and market.",
+    "Quantity: T_mid, the mean of the 500 Hz and 1 kHz octave-band reverberation times of the Eyring estimate, in seconds, for the furnished room.",
+    "'basis' says what kind of number it is: 'guidance' (no standard sets a reverberation requirement for this room type; the range describes typical, comfortable furnished rooms), 'adapted-from-standard' (taken from a standard's values for a similar room type and converted where needed; not a compliance check) or 'standard' (the standard covers this room type directly).",
+    "'checkedAgainstSource' is true only once someone has compared the numbers with the printed source. None of the standards could be read in full when this file was written (they are paywalled); the values follow secondary descriptions and must be confirmed.",
+    "A market inherits every room type from the market it 'extends' and overrides only the ones it lists."
+  ],
+  "verdictThresholds": {
+    "tooEchoeyAbove": 1.25,
+    "tooDryBelow": 0.8,
+    "note": "The app's own choice, not from a source: more than 25 % above the upper limit reads as 'very echoey', more than 20 % below the lower limit as 'very dry'. In between the limits the room is 'comfortable'."
+  },
+  "defaultBandTolerance": {
+    "factors": [
+      [0.65, 1.45],
+      [0.8, 1.2],
+      [0.8, 1.2],
+      [0.8, 1.2],
+      [0.8, 1.2],
+      [0.65, 1.2]
+    ],
+    "note": "The app's own choice for targets that have no per-octave tolerance in their source, shaped like the DIN 18041:2016 tolerance band. A band stands out when its time is below min × low factor or above max × high factor."
+  },
+  "references": {
+    "din-18041-2016": {
+      "kind": "standard",
+      "citation": "DIN 18041:2016-03, Hörsamkeit in Räumen – Anforderungen, Empfehlungen und Hinweise für die Planung (Acoustic quality in rooms – Specifications and instructions for the room acoustic design). Beuth Verlag, Berlin.",
+      "covers": "Rooms of group A (audibility over medium and long distances: music, speech and presentation, teaching and communication, sport), with a target reverberation time T_soll that depends on the room volume and a tolerance band per octave; and rooms of group B (short distances, e.g. offices, dining spaces and canteens, circulation areas), with a minimum ratio of equivalent absorption area to room volume A/V that depends on the room height. It does not cover dwellings.",
+      "todo": "Confirm the group A3 formula and its volume range, the tolerance band (especially at 4 kHz) and the group B3/B4 A/V values against the printed standard."
+    },
+    "pn-b-02151-4-2015": {
+      "kind": "standard",
+      "citation": "PN-B-02151-4:2015-06, Akustyka budowlana – Ochrona przed hałasem w budynkach – Część 4: Wymagania dotyczące warunków pogłosowych i zrozumiałości mowy w pomieszczeniach oraz wytyczne prowadzenia badań. PKN, Warszawa.",
+      "covers": "Polish requirements for reverberation conditions and speech intelligibility in rooms of public and office buildings: maximum reverberation times for many room types, and a minimum absorption per floor area for some (e.g. open-plan offices). It does not cover dwellings.",
+      "todo": "Not used yet: its tables could not be read in this session. Read the requirements for offices and for restaurants or canteens and add them to the 'pl' market."
+    },
+    "diaz-pedrero-2005": {
+      "kind": "journal",
+      "citation": "C. Díaz, A. Pedrero, The reverberation time of furnished rooms in dwellings, Applied Acoustics 66 (2005).",
+      "covers": "Measured reverberation times in about 11,500 furnished bedrooms and living rooms of Spanish dwellings with heavy walls and floors. Bedrooms and living rooms of similar size had similar times; times fall with frequency and rise with room size. It describes typical furnished rooms, not a comfort requirement.",
+      "todo": "Only the abstract was read. Read the paper's tables (times per band and room size) before refining the residential ranges."
+    },
+    "iso-16283-1": {
+      "kind": "standard",
+      "citation": "ISO 16283-1, Acoustics – Field measurement of sound insulation in buildings and of building elements – Part 1: Airborne sound insulation.",
+      "covers": "Defines the standardized level difference D_nT with a reference reverberation time T0 = 0.5 s for dwellings. This is a measurement convention reflecting a typical furnished dwelling room, not a comfort requirement.",
+      "todo": "Confirm edition and clause."
+    }
+  },
+  "markets": {
+    "default": {
+      "label": { "en": "International", "pl": "Międzynarodowe" },
+      "roomTypes": {
+        "living-room": {
+          "basis": "guidance",
+          "target": { "type": "range", "min": 0.4, "max": 0.6 },
+          "sources": [
+            { "ref": "diaz-pedrero-2005", "item": "Measured furnished living rooms" },
+            { "ref": "iso-16283-1", "item": "Reference reverberation time T0 = 0.5 s for dwellings" }
+          ],
+          "rationale": "No standard sets a reverberation requirement for living rooms. 0.4–0.6 s is centred on the 0.5 s that building acoustics uses as the typical furnished dwelling room.",
+          "checkedAgainstSource": false
+        },
+        "bedroom": {
+          "basis": "guidance",
+          "target": { "type": "range", "min": 0.3, "max": 0.5 },
+          "sources": [
+            { "ref": "diaz-pedrero-2005", "item": "Measured furnished bedrooms" },
+            { "ref": "iso-16283-1", "item": "Reference reverberation time T0 = 0.5 s for dwellings" }
+          ],
+          "rationale": "No standard sets a reverberation requirement for bedrooms. Bedrooms are usually smaller and softer (bed, textiles) than living rooms and are meant to feel calm, so the range sits 0.1 s lower.",
+          "checkedAgainstSource": false
+        },
+        "kitchen-dining": {
+          "basis": "guidance",
+          "target": { "type": "range", "min": 0.4, "max": 0.6 },
+          "sources": [
+            { "ref": "diaz-pedrero-2005", "item": "Measured furnished living rooms (used for open living and dining areas)" },
+            { "ref": "iso-16283-1", "item": "Reference reverberation time T0 = 0.5 s for dwellings" }
+          ],
+          "rationale": "No standard sets a reverberation requirement for kitchens or dining areas in homes. The living-room range is used: conversation at the table needs the same calm as in a living room, even though kitchens have more hard surfaces.",
+          "checkedAgainstSource": false
+        },
+        "home-office": {
+          "basis": "adapted-from-standard",
+          "target": {
+            "type": "log-volume",
+            "a": 0.32,
+            "b": -0.17,
+            "tolerance": 0.2,
+            "volumeRange": [30, 1000]
+          },
+          "bandTolerance": [
+            [0.65, 1.45],
+            [0.8, 1.2],
+            [0.8, 1.2],
+            [0.8, 1.2],
+            [0.8, 1.2],
+            [0.65, 1.2]
+          ],
+          "sources": [
+            {
+              "ref": "din-18041-2016",
+              "item": "Group A3 (teaching and communication): T_soll = 0.32·lg(V/m³) − 0.17 s, ±20 % at 500 Hz–1 kHz; per octave −35 %/+45 % at 125 Hz, ±20 % at 250 Hz–2 kHz"
+            },
+            {
+              "ref": "din-18041-2016",
+              "item": "Cross-check: group B4 (offices), A/V ≥ 0.25 for rooms up to 2.5 m high, i.e. T ≤ 0.161/0.25 ≈ 0.65 s (Sabine)"
+            }
+          ],
+          "rationale": "A home office is used for calls and video meetings, so the target for rooms used for communication (DIN 18041 group A3) is used. It is stricter than the office recommendation of group B4. The 4 kHz tolerance (−35 %/+20 %) is from memory of the standard and unconfirmed.",
+          "checkedAgainstSource": false
+        },
+        "small-office": {
+          "basis": "adapted-from-standard",
+          "target": {
+            "type": "log-volume",
+            "a": 0.32,
+            "b": -0.17,
+            "tolerance": 0.2,
+            "volumeRange": [30, 1000]
+          },
+          "bandTolerance": [
+            [0.65, 1.45],
+            [0.8, 1.2],
+            [0.8, 1.2],
+            [0.8, 1.2],
+            [0.8, 1.2],
+            [0.65, 1.2]
+          ],
+          "sources": [
+            {
+              "ref": "din-18041-2016",
+              "item": "Group A3 (teaching and communication): T_soll = 0.32·lg(V/m³) − 0.17 s, ±20 % at 500 Hz–1 kHz; per octave −35 %/+45 % at 125 Hz, ±20 % at 250 Hz–2 kHz"
+            },
+            {
+              "ref": "din-18041-2016",
+              "item": "Cross-check: group B4 (offices), A/V ≥ 0.25 for rooms up to 2.5 m high, i.e. T ≤ 0.161/0.25 ≈ 0.65 s (Sabine)"
+            }
+          ],
+          "rationale": "Small offices and meeting rooms are mostly used for conversation and calls, so the group A3 target is used. It is stricter than the office recommendation of group B4. The 4 kHz tolerance (−35 %/+20 %) is from memory of the standard and unconfirmed.",
+          "checkedAgainstSource": false
+        },
+        "cafe": {
+          "basis": "adapted-from-standard",
+          "target": { "type": "range", "min": 0.4, "max": 0.8 },
+          "limitsFromSource": { "min": false, "max": true },
+          "sources": [
+            {
+              "ref": "din-18041-2016",
+              "item": "Group B3 (e.g. dining spaces, canteens): A/V ≥ 0.20 for rooms up to 2.5 m high, i.e. T ≤ 0.161/0.20 ≈ 0.8 s (Sabine)"
+            }
+          ],
+          "rationale": "The upper limit converts the DIN 18041 group B3 absorption recommendation into a reverberation time; for rooms higher than 2.5 m the standard's value depends on the height, which is not modelled yet. The standard sets no lower limit: the 0.4 s 'too dry' limit is the app's own choice.",
+          "checkedAgainstSource": false
+        }
+      }
+    },
+    "pl": {
+      "label": { "en": "Poland", "pl": "Polska" },
+      "extends": "default",
+      "pendingReferences": ["pn-b-02151-4-2015"],
+      "notes": "Same targets as 'default' until the PN-B-02151-4:2015 requirements for offices and restaurants have been read and added here.",
+      "roomTypes": {}
+    }
+  }
+}

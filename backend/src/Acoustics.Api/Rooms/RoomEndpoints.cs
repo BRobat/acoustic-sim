@@ -21,9 +21,9 @@ public static class RoomEndpoints
         g.MapGet("/{id:guid}", async (Guid id, IRoomService rooms, ICurrentUser me, CancellationToken ct) =>
             TypedResults.Ok(await rooms.GetAsync(me.Id, id, ct)));
 
-        g.MapPatch("/{id:guid}", async (Guid id, RenameRoomRequest body, IRoomService rooms, ICurrentUser me, CancellationToken ct) =>
+        g.MapPatch("/{id:guid}", async (Guid id, UpdateRoomRequest body, IRoomService rooms, ICurrentUser me, CancellationToken ct) =>
         {
-            await rooms.RenameAsync(me.Id, id, body.Name, ct);
+            await rooms.UpdateAsync(me.Id, id, body, ct);
             return TypedResults.NoContent();
         });
 

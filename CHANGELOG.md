@@ -4,6 +4,35 @@ Short notes per shippable step. Newest first.
 
 ## Unreleased
 
+### Step 3: plain-language verdicts and room-type targets
+- **Room-type targets** in `shared/targets/room-types.json`: per room type and market, a target for T_mid (mean of
+  500 Hz and 1 kHz, Eyring), fixed or volume-dependent, an optional per-octave tolerance, the cited sources with
+  what each one actually covers, a rationale, and what kind of number it is (`basis`): residential targets are
+  **guidance** (no norm sets a reverberation requirement for homes; living room and kitchen/dining 0.4–0.6 s,
+  bedroom 0.3–0.5 s, from measured furnished dwellings and the T0 = 0.5 s dwelling convention of ISO 16283-1);
+  home office and small office use the DIN 18041:2016 group A3 formula T = 0.32·lg V − 0.17 s ± 20 %; café uses
+  DIN 18041 group B3 (A/V ≥ 0.20 → T ≤ 0.8 s) with the app's own 0.4 s lower limit. **None of the standards could
+  be read in full in this step, so every target is marked `checkedAgainstSource: false`** and the app says so.
+  The `pl` market inherits the defaults until the PN-B-02151-4:2015 requirements are read and added.
+- **Verdict engine** (`frontend/src/app/acoustics/verdict.ts`, pure): level (very echoey, slightly echoey,
+  comfortable, slightly dry, very dry; thresholds in the targets file), how far off (s and %), bands outside the
+  tolerance, and the absorption change at mid frequencies to reach the nearest limit and the middle of the range
+  (ΔA = 0.161·V / T_target − A_now, with A_now = 0.161·V / T_mid). Hand-checked tests.
+- **Plain-language verdict on the estimate card** (editor and demo): room-type picker, a headline such as "The living
+  room will sound echoey", the absorption needed, the bands that stand out, what kind of target it is and whether it
+  has been checked, the sources on demand (citation, item, what the source covers), a market picker, and the band
+  table with the range that fits per band. Without a room type the card asks for one instead of guessing.
+- **Localisation**: a small signal-based runtime dictionary (`frontend/src/app/i18n/`, no new dependency). Core texts
+  (warnings, verdicts, target notes, room types) in `acoustics/messages.en.ts`, demo and card texts in
+  `i18n/ui.en.ts`; empty `messages.pl.ts` and `ui.pl.ts` ready to fill (missing keys fall back to English; numbers
+  use the language's format). Angular's build-time `$localize` was not chosen: the core builds texts from codes in
+  plain TypeScript without Angular, and `$localize` needs one build per language.
+- **Room type for signed-in rooms is room metadata**, not geometry: `rooms.room_type` column (migration
+  `AddRoomType`), returned by `GET /api/rooms` and `GET /api/rooms/{id}`, settable on create and with
+  `PATCH /api/rooms/{id}` (`{ "roomType": "bedroom" }`; the name and room type can each be left out). Unknown types
+  return 422 `room.unknown_type`. Changing it saves right away and creates no new version. The ids are checked
+  against the targets file by a backend test.
+
 ### Step 2: demo page, geometry review, windows and doors, input warnings
 - **Demo page at `/demo`, no sign-in.** Describe a rectangular room (room type, length × width × height, floor/wall/
   ceiling materials, windows and doors per wall), then review the 3D model the app built and correct anything:
