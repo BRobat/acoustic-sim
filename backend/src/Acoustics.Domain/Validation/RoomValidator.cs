@@ -44,6 +44,8 @@ public sealed class RoomValidator(RoomValidationOptions options)
             errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Floor and ceiling panels need schema version 3"));
         else if (g.SchemaVersion < 4 && g.Furniture.Count > 0)
             errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Furniture needs schema version 4"));
+        else if (g.SchemaVersion < 5 && g.HasOpenings())
+            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Windows and doors need schema version 5"));
 
         CheckDuplicateIds(g, errors);
         CheckPolygon(g, errors);
@@ -56,6 +58,8 @@ public sealed class RoomValidator(RoomValidationOptions options)
             CheckHeadroom(g, errors);
         if (panelsOk && furnitureOk && !errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
             CheckFurniturePlacement(g, errors);
+        if (panelsOk && !errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
+            CheckOpenings(g, errors);
 
         if (g.Panels.Count > 0) // G9
             errors.Add(new(ErrorCodes.PanelsNotSupported, "Free-standing panels are not supported yet",
@@ -85,6 +89,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
         var ids = g.Loops().SelectMany(l => l.Vertices.Select(v => v.Id).Concat(l.Walls.Select(w => w.Id)))
             .Concat(g.Floor.Nodes().Select(n => n.Id)).Concat(g.Ceiling.Nodes().Select(n => n.Id))
             .Concat(g.Furniture.Select(f => f.Id))
+            .Concat(g.Loops().SelectMany(l => l.Walls).SelectMany(w => w.OpeningList()).Select(o => o.Id))
             .Concat(g.Sources.Select(s => s.Id))
             .Concat(g.Receivers.Select(r => r.Id));
 
@@ -425,6 +430,8 @@ public sealed class RoomValidator(RoomValidationOptions options)
         var surfacesByMaterial = g.Loops().SelectMany(l => l.Walls)
             .Concat(g.FloorAndCeilingPanels().Where(p => !string.IsNullOrEmpty(p.MaterialId)).Select(p => new SurfaceRef(p.Id, p.MaterialId!)))
             .Concat(g.Furniture.Where(f => !string.IsNullOrEmpty(f.MaterialId)).Select(f => new SurfaceRef(f.Id, f.MaterialId)))
+            .Concat(g.Loops().SelectMany(l => l.Walls).SelectMany(w => w.OpeningList())
+                .Where(o => !string.IsNullOrEmpty(o.MaterialId)).Select(o => new SurfaceRef(o.Id, o.MaterialId)))
             .GroupBy(s => s.MaterialId);
 
         foreach (var group in surfacesByMaterial)
@@ -438,6 +445,82 @@ public sealed class RoomValidator(RoomValidationOptions options)
             }
             errors.AddRange(MaterialValidator.Validate(material)); // M2
         }
+    }
+
+    /// <summary>Smallest window or door side, in metres.</summary>
+    public const double MinOpeningSize = 0.1;
+
+    /// <summary>
+    /// O1: each opening is a sane rectangle with a material, inside its wall's polygon; O2: openings in one wall do
+    /// not overlap; O3: only walls of the outer loop have openings.
+    /// </summary>
+    private static void CheckOpenings(RoomGeometry g, List<ValidationError> errors)
+    {
+        foreach (var hole in g.Holes)
+            foreach (var w in hole.Walls.Where(w => w.OpeningList().Count > 0))
+                errors.Add(new(ErrorCodes.InvalidOpening, "Windows and doors can only be in the outer walls",
+                    w.OpeningList().Select(o => o.Id).Append(w.Id).ToArray()));
+
+        if (!g.HasOpenings()) return;
+        var polygons = RoomShape.Build(g).Surfaces.Where(s => s.Kind == SurfaceKind.Wall).ToDictionary(s => s.Id, s => s.Polygon);
+        var outline = g.Outline();
+        foreach (var (a, b, wall) in outline.Segments())
+        {
+            var list = wall.OpeningList();
+            if (list.Count == 0) continue;
+            double length = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+            double ux = (b.X - a.X) / length, uz = (b.Z - a.Z) / length;
+            var uy = polygons.TryGetValue(wall.Id, out var poly)
+                ? poly.Select(p => ((p.X - a.X) * ux + (p.Z - a.Z) * uz, p.Y)).ToArray()
+                : [];
+
+            foreach (var o in list)
+            {
+                string? problem =
+                    !new[] { o.Offset, o.Sill, o.Width, o.Height }.All(double.IsFinite) ? "its size and position must be numbers"
+                    : o.Kind is not (Opening.Window or Opening.Door) ? "its kind must be 'window' or 'door'"
+                    : o.Width < MinOpeningSize - Eps || o.Height < MinOpeningSize - Eps ? $"its sides must be at least {MinOpeningSize} m"
+                    : o.Offset < -Eps || o.Sill < -Eps ? "it must start inside the wall"
+                    : string.IsNullOrEmpty(o.MaterialId) ? "it has no material"
+                    : !Corners(o).All(c => InsideOrOnEdge(c, uy)) ? "it does not fit inside the wall"
+                    : null;
+                if (problem is not null)
+                    errors.Add(new(ErrorCodes.InvalidOpening, $"Opening {o.Id} in wall {wall.Id}: {problem}", o.Id, wall.Id));
+            }
+
+            for (int i = 0; i < list.Count; i++)
+                for (int j = i + 1; j < list.Count; j++)
+                    if (Overlap(list[i], list[j]))
+                        errors.Add(new(ErrorCodes.OpeningOverlap, $"Openings {list[i].Id} and {list[j].Id} overlap", list[i].Id, list[j].Id, wall.Id));
+        }
+
+        static (double U, double Y)[] Corners(Opening o) =>
+            [(o.Offset, o.Sill), (o.Offset + o.Width, o.Sill), (o.Offset + o.Width, o.Sill + o.Height), (o.Offset, o.Sill + o.Height)];
+
+        static bool Overlap(Opening p, Opening q) =>
+            p.Offset < q.Offset + q.Width - Eps && q.Offset < p.Offset + p.Width - Eps &&
+            p.Sill < q.Sill + q.Height - Eps && q.Sill < p.Sill + p.Height - Eps;
+    }
+
+    /// <summary>Point in a polygon in a wall's (u, y) plane, counting points on (or within 1e-6 m of) its edges as inside.</summary>
+    private static bool InsideOrOnEdge((double U, double Y) p, (double U, double Y)[] poly)
+    {
+        if (poly.Length < 3) return false;
+        bool inside = false;
+        for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+        {
+            var (a, b) = (poly[i], poly[j]);
+            if (SegmentDistance(p, a, b) <= Eps) return true;
+            if ((a.Y > p.Y) != (b.Y > p.Y) && p.U < (b.U - a.U) * (p.Y - a.Y) / (b.Y - a.Y) + a.U) inside = !inside;
+        }
+        return inside;
+    }
+
+    private static double SegmentDistance((double U, double Y) p, (double U, double Y) a, (double U, double Y) b)
+    {
+        double du = b.U - a.U, dy = b.Y - a.Y, len2 = du * du + dy * dy;
+        double t = len2 == 0 ? 0 : Math.Clamp(((p.U - a.U) * du + (p.Y - a.Y) * dy) / len2, 0, 1);
+        return Math.Sqrt(Math.Pow(p.U - (a.U + du * t), 2) + Math.Pow(p.Y - (a.Y + dy * t), 2));
     }
 
     private static void CheckEnvironment(RoomGeometry g, List<ValidationError> errors) // E1

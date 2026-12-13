@@ -19,13 +19,14 @@ import {
   wallInfo,
 } from '../room-model';
 import { MaterialPickerComponent } from './material-picker.component';
+import { OpeningsPanelComponent } from './openings-panel.component';
 
-const NOT_A_WALL = { length: null, angle: null, sliceable: false, mergePrevious: false, mergeNext: false };
+const NOT_A_WALL = { length: null, angle: null, sliceable: false, mergePrevious: false, mergeNext: false, outer: false };
 
 /** Wall / floor / ceiling properties (spec §5.1, §3.9). */
 @Component({
   selector: 'app-surface-panel',
-  imports: [MaterialPickerComponent, NumberFieldComponent],
+  imports: [MaterialPickerComponent, NumberFieldComponent, OpeningsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './surface-panel.component.html',
   styleUrl: './surface-panel.component.css',
@@ -48,6 +49,7 @@ export class SurfacePanelComponent {
     const { loop, index } = w.ref;
     return {
       title: loop === 0 ? `Wall ${index + 1}` : `Column ${loop}, wall ${index + 1}`,
+      outer: loop === 0,
       materialId: w.wall.materialId,
       length: w.length,
       angle: segAngleDeg(w.segment),

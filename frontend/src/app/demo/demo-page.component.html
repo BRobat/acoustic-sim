@@ -1,0 +1,241 @@
+<header class="flex items-center gap-4 border-b border-slate-700 bg-slate-900 px-4 py-2">
+  <span class="text-sm font-semibold tracking-tight text-sky-400">Acoustic comfort check</span>
+  <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300"
+    >Demo · saved in this browser only</span
+  >
+  <ol class="ml-4 flex items-center gap-2 text-xs text-slate-400" aria-label="Steps">
+    <li [class.text-sky-300]="demo.step() === 'describe'">1 Describe the room</li>
+    <li aria-hidden="true">→</li>
+    <li [class.text-sky-300]="demo.step() === 'review'">2 Review and adjust</li>
+  </ol>
+  <div class="ml-auto flex items-center gap-2">
+    @if (demo.step() === 'review') {
+      <button
+        class="btn"
+        title="Undo (Ctrl/Cmd+Z)"
+        [disabled]="!editor.canUndo()"
+        (click)="editor.undo()"
+      >
+        ↶
+      </button>
+      <button
+        class="btn"
+        title="Redo (Shift+Ctrl/Cmd+Z)"
+        [disabled]="!editor.canRedo()"
+        (click)="editor.redo()"
+      >
+        ↷
+      </button>
+      <button class="btn" (click)="backToForm()">← Room details</button>
+    }
+    <button class="btn" (click)="startOver()">Start over</button>
+    <a class="text-xs text-sky-400 hover:underline" routerLink="/login">Sign in</a>
+  </div>
+</header>
+
+@switch (demo.step()) {
+  @case ('describe') {
+    @let f = demo.form();
+    <main class="flex-1 overflow-y-auto bg-slate-950 px-4 py-8">
+      <form class="mx-auto max-w-2xl space-y-6" (submit)="$event.preventDefault(); build()">
+        <div>
+          <h1 class="text-xl font-semibold">Describe the room</h1>
+          <p class="mt-1 text-sm text-slate-400">
+            A rectangular room in a few fields. Next you'll see the model and can correct anything,
+            including L-shapes.
+          </p>
+        </div>
+
+        <section class="panel-section rounded-md border border-slate-700">
+          <label class="block">
+            <span class="field-label">Room type</span>
+            <select class="input" (change)="set('roomType', $any($event.target).value)">
+              @for (t of roomTypes; track t.id) {
+                <option [value]="t.id" [selected]="f.roomType === t.id">{{ t.label }}</option>
+              }
+            </select>
+          </label>
+          <div class="mt-4 grid grid-cols-3 gap-3">
+            <label>
+              <span class="field-label">Length (m)</span>
+              <input
+                class="input"
+                type="number"
+                step="0.01"
+                min="1"
+                [value]="f.length"
+                (change)="set('length', num($any($event.target).value))"
+              />
+            </label>
+            <label>
+              <span class="field-label">Width (m)</span>
+              <input
+                class="input"
+                type="number"
+                step="0.01"
+                min="1"
+                [value]="f.width"
+                (change)="set('width', num($any($event.target).value))"
+              />
+            </label>
+            <label>
+              <span class="field-label">Ceiling height (m)</span>
+              <input
+                class="input"
+                type="number"
+                step="0.01"
+                min="1"
+                [value]="f.height"
+                (change)="set('height', num($any($event.target).value))"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section rounded-md border border-slate-700">
+          <h2 class="panel-title">Surfaces</h2>
+          <div class="grid grid-cols-3 gap-3">
+            <label>
+              <span class="field-label">Floor</span>
+              <select class="input" (change)="set('floorMaterialId', $any($event.target).value)">
+                @for (m of floorMaterials(); track m.id) {
+                  <option [value]="m.id" [selected]="f.floorMaterialId === m.id">
+                    {{ m.name }}
+                  </option>
+                }
+              </select>
+            </label>
+            <label>
+              <span class="field-label">Walls</span>
+              <select class="input" (change)="set('wallMaterialId', $any($event.target).value)">
+                @for (m of wallMaterials(); track m.id) {
+                  <option [value]="m.id" [selected]="f.wallMaterialId === m.id">
+                    {{ m.name }}
+                  </option>
+                }
+              </select>
+            </label>
+            <label>
+              <span class="field-label">Ceiling</span>
+              <select class="input" (change)="set('ceilingMaterialId', $any($event.target).value)">
+                @for (m of ceilingMaterials(); track m.id) {
+                  <option [value]="m.id" [selected]="f.ceilingMaterialId === m.id">
+                    {{ m.name }}
+                  </option>
+                }
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section rounded-md border border-slate-700">
+          <h2 class="panel-title">Windows and doors</h2>
+          @for (o of f.openings; track $index; let i = $index) {
+            <div class="mb-2 grid grid-cols-[6rem_1fr_1fr_1fr_1fr_auto] items-end gap-2">
+              <span class="pb-2 text-sm">{{ o.kind === 'door' ? 'Door' : 'Window' }}</span>
+              <label>
+                <span class="field-label">Wall</span>
+                <select
+                  class="input"
+                  (change)="updateOpening(i, { wall: +$any($event.target).value })"
+                >
+                  @for (w of walls; track w; let k = $index) {
+                    <option [value]="k" [selected]="o.wall === k">
+                      {{ w }} ({{ k % 2 === 0 ? f.length : f.width }} m)
+                    </option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span class="field-label">Width (m)</span>
+                <input
+                  class="input"
+                  type="number"
+                  step="0.05"
+                  min="0.1"
+                  [value]="o.width"
+                  (change)="updateOpening(i, { width: num($any($event.target).value) })"
+                />
+              </label>
+              <label>
+                <span class="field-label">Height (m)</span>
+                <input
+                  class="input"
+                  type="number"
+                  step="0.05"
+                  min="0.1"
+                  [value]="o.height"
+                  (change)="updateOpening(i, { height: num($any($event.target).value) })"
+                />
+              </label>
+              <label>
+                <span class="field-label">Material</span>
+                <select
+                  class="input"
+                  (change)="updateOpening(i, { materialId: $any($event.target).value })"
+                >
+                  @for (
+                    m of o.kind === 'window' ? windowMaterials() : doorMaterials();
+                    track m.id
+                  ) {
+                    <option [value]="m.id" [selected]="o.materialId === m.id">{{ m.name }}</option>
+                  }
+                </select>
+              </label>
+              <button type="button" class="btn mb-0.5" title="Remove" (click)="removeOpening(i)">
+                ✕
+              </button>
+            </div>
+          } @empty {
+            <p class="mb-2 text-xs text-slate-400">
+              No windows or doors yet. Most rooms have at least one.
+            </p>
+          }
+          <div class="mt-2 flex gap-2">
+            <button type="button" class="btn" (click)="addOpening('window')">+ Window</button>
+            <button type="button" class="btn" (click)="addOpening('door')">+ Door</button>
+          </div>
+          <p class="mt-2 text-xs text-slate-400">
+            Walls 1 and 3 run along the length, walls 2 and 4 along the width. Windows start 0.9 m
+            above the floor; you can move them in the next step.
+          </p>
+        </section>
+
+        @if (error(); as e) {
+          <p
+            class="rounded border border-amber-600/60 bg-amber-950/40 px-3 py-2 text-sm text-amber-200"
+            role="alert"
+          >
+            {{ e }}
+          </p>
+        }
+        <button type="submit" class="btn btn-primary w-full py-2">Build the room →</button>
+        <p class="text-xs text-slate-500">
+          Results are design-guidance estimates, not certified acoustic compliance.
+        </p>
+      </form>
+    </main>
+  }
+  @case ('review') {
+    <div class="flex min-h-0 flex-1">
+      <main class="relative min-h-0 flex-1">
+        <app-viewport />
+        <div
+          class="pointer-events-none absolute top-3 left-3 max-w-sm rounded-md bg-slate-900/90 px-3 py-2 text-xs text-slate-300 shadow"
+        >
+          Check the model. Click a wall, the floor or the ceiling to correct its material, windows
+          and doors; drag walls and corners to change the shape.
+        </div>
+        <div class="pointer-events-none absolute bottom-2 left-3 text-xs text-slate-500">
+          Drag: orbit · Right-drag: pan · Wheel: zoom · F: frame room
+        </div>
+      </main>
+      <aside
+        class="w-80 shrink-0 overflow-y-auto border-l border-slate-700 bg-slate-900"
+        aria-label="Properties"
+      >
+        <app-properties-panel />
+      </aside>
+    </div>
+  }
+}

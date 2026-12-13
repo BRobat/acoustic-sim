@@ -3,7 +3,11 @@
   <p class="text-sm text-slate-300 tabular-nums">
     {{ stats().width }} × {{ stats().depth }} m footprint · {{ stats().area }} m² · {{ stats().volume }} m³
   </p>
+  @if (features.detailedSimulation) {
   <p class="mt-1 text-xs text-slate-400">Click a wall, the floor, a box, a source or a receiver to edit it. Shift+click boxes to select several; Ctrl+C / Ctrl+V copies them and pastes under the pointer, onto a box top too.</p>
+  } @else {
+  <p class="mt-1 text-xs text-slate-400">Click a wall, the floor or the ceiling to change its material, or a wall to add windows and doors. Drag walls and corners to change the shape.</p>
+  }
 </section>
 
 <section class="panel-section grid grid-cols-2 gap-3">
@@ -50,6 +54,7 @@
 
 <section class="panel-section">
   <h3 class="panel-title">Environment</h3>
+  @if (features.detailedSimulation) {
   <label class="mb-3 block">
     <span class="field-label">Preset</span>
     <select class="input" (change)="applyPreset($any($event.target).value)">
@@ -59,6 +64,7 @@
       }
     </select>
   </label>
+  }
   <div class="grid grid-cols-2 gap-3">
     <app-number-field
       label="Temperature"
@@ -81,6 +87,7 @@
       (commit)="env({ humidityPct: $event })"
     />
   </div>
+  @if (features.detailedSimulation) {
   <span class="field-label mt-3">Background noise (dB per band)</span>
   <div class="grid grid-cols-3 gap-2">
     @for (b of bands; track b; let i = $index) {
@@ -93,8 +100,12 @@
       />
     }
   </div>
+  } @else {
+  <p class="mt-2 text-xs text-slate-400">Air absorbs some high-frequency sound, which matters in larger rooms.</p>
+  }
 </section>
 
+@if (features.detailedSimulation) {
 <section class="panel-section">
   <app-number-field
     label="Heatmap height"
@@ -106,3 +117,4 @@
     (commit)="apply(setHeatmapHeight, $event)"
   />
 </section>
+}

@@ -1,3 +1,4 @@
+import { FEATURES } from '../core/features';
 import { EffectRef, Injectable, Injector, NgZone, effect, inject, signal } from '@angular/core';
 import { MaterialsStore } from '../core/materials.store';
 import { SettingsService } from '../core/settings/settings.service';
@@ -49,6 +50,8 @@ export class SceneService {
   };
 
   constructor() {
+    // Sources and receivers only matter to the detailed simulation; hidden (and not pickable) without it.
+    this.manager.objectsLayer.group.visible = FEATURES.detailedSimulation;
     this.manager.on('hover', (id) => this.hoverId.set(id));
     this.manager.on('probe', (p) => this.probe.set(p));
   }

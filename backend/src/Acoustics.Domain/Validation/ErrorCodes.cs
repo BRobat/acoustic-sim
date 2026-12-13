@@ -25,6 +25,8 @@ public static class ErrorCodes
     public const string FurnitureOutside = "geometry.furniture_outside";
     public const string FurnitureOverlap = "geometry.furniture_overlap";
     public const string FurnitureCeiling = "geometry.furniture_ceiling";
+    public const string InvalidOpening = "geometry.invalid_opening";
+    public const string OpeningOverlap = "geometry.opening_overlap";
 
     public const string OutsideRoom = "placement.outside_room";
     public const string TooCloseToSurface = "placement.too_close_to_surface";

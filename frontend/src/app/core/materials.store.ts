@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { MATERIAL_LIBRARY } from '../acoustics/material-library';
 import { firstValueFrom } from 'rxjs';
 import { CreateMaterialRequest, MaterialDto, MaterialSnapshotDto } from './api/dto';
 import { BUILT_IN } from './api/built-in-materials';
@@ -17,6 +18,16 @@ const BUILT_IN_COLOURS: Record<string, string> = {
   [BUILT_IN.mineralWool]: '#c9b98a',
   [BUILT_IN.audience]: '#8a4a4a',
   [BUILT_IN.parquet]: '#b88a5a',
+  [BUILT_IN.plaster]: '#ece8df',
+  [BUILT_IN.brickPainted]: '#e3ddd2',
+  [BUILT_IN.concreteFloor]: '#9a9a96',
+  [BUILT_IN.resilientFloor]: '#8c9a8a',
+  [BUILT_IN.woodFloor]: '#a8784a',
+  [BUILT_IN.carpetOnUnderlay]: '#5f6f86',
+  [BUILT_IN.glassHeavy]: '#7fb8cc',
+  [BUILT_IN.curtainLight]: '#b79ab4',
+  [BUILT_IN.curtainMedium]: '#93668f',
+  [BUILT_IN.glazedTile]: '#f2f2ee',
 };
 
 export function hashColour(id: string): string {
@@ -52,6 +63,25 @@ export class MaterialsStore {
       this.loaded.set(true);
     });
     return this.loading;
+  }
+
+  /**
+   * Offline mode (demo page, no sign-in): the built-in library only, from `shared/materials/library.json`. Does
+   * nothing once the server list is loaded.
+   */
+  useLibrary(): void {
+    if (this.loaded()) return;
+    this.materials.set(
+      MATERIAL_LIBRARY.materials.map((m) => ({
+        id: m.id,
+        name: m.name,
+        category: m.category,
+        absorption: [...m.absorption],
+        scattering: m.scattering,
+        builtIn: true,
+      })),
+    );
+    this.loaded.set(true);
   }
 
   async create(req: CreateMaterialRequest): Promise<MaterialDto> {

@@ -1,3 +1,5 @@
+import { estimateReverb } from '../../../acoustics/reverb';
+import { reverbInputFromDoc } from '../../../acoustics/from-room-doc';
 import {
   BANDS_HZ,
   RoomDoc,
@@ -62,15 +64,16 @@ export function generateMockResult(
 
   // Room acoustics
   const shape = roomShape(doc);
-  const volume = shape.volume;
+  // The same calculation core as the live estimate. A missing material is an error, never a guessed α.
   const alpha = new Map(version.materialsSnapshot.map((m) => [m.id, m.absorption]));
-  const surfaces = shape.surfaces.map((x) => ({ s: x.area, m: x.materialId }));
-  const surfaceArea = surfaces.reduce((a, x) => a + x.s, 0);
-  const meanAbsorption = BANDS_HZ.map(
-    (_, b) => surfaces.reduce((a, x) => a + x.s * (alpha.get(x.m)?.[b] ?? 0.1), 0) / surfaceArea,
-  );
-  const sabineT = meanAbsorption.map((a) => (0.161 * volume) / (surfaceArea * a));
-  const eyringT = meanAbsorption.map((a) => (0.161 * volume) / (-surfaceArea * Math.log(1 - a)));
+  const input = reverbInputFromDoc(doc, (id) => alpha.get(id));
+  if (!input.ok) throw new Error(`Materials missing from the snapshot: ${input.missingMaterialIds.join(', ')}`);
+  const reverb = estimateReverb(input.input);
+  const volume = reverb.volume;
+  const surfaceArea = reverb.totalSurfaceArea;
+  const meanAbsorption = reverb.meanAbsorption;
+  const sabineT = reverb.sabine;
+  const eyringT = reverb.eyring;
   const validUpToHz = wave ? Math.round((settings.fdtdGridMaxHz * 2) / 3) : 8000;
   const validBands = BANDS_HZ.map((f) => f <= validUpToHz);
   const allValid = validBands.every(Boolean);

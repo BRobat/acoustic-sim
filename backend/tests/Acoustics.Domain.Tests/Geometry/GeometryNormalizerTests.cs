@@ -31,6 +31,26 @@ public sealed class GeometryNormalizerTests
     }
 
     [Fact]
+    public void Reversing_a_wall_keeps_its_window_on_the_same_spot()
+    {
+        // Clockwise: w-2 runs (0,4) → (6,4); a 1.2 m window 1 m from (0,4) spans x = 1…2.2.
+        var clockwise = TestRooms.FromPoints([(0, 0), (0, 4), (6, 4), (6, 0)]);
+        var window = new Opening("o-1", Opening.Window, "mat-glass", 1, 0.9, 1.2, 1.5);
+        clockwise = clockwise with
+        {
+            SchemaVersion = 5,
+            Walls = [clockwise.Walls[0], clockwise.Walls[1] with { Openings = [window] }, .. clockwise.Walls.Skip(2)],
+        };
+
+        var fixedGeometry = GeometryNormalizer.NormalizeOrientation(clockwise);
+
+        // Now w-2 runs (6,4) → (0,4), so the same window is 6 − 1 − 1.2 = 3.8 m from its new start.
+        var wall = fixedGeometry.Walls.Single(w => w.Id == "w-2");
+        Assert.Equal(3.8, wall.OpeningList().Single().Offset, 9);
+        Assert.Empty(new RoomValidator(new()).Validate(fixedGeometry, TestRooms.Materials));
+    }
+
+    [Fact]
     public void Counter_clockwise_column_is_reversed_and_the_outer_loop_kept()
     {
         var g = TestRooms.Rectangle().WithColumn([(3, 1), (4, 1), (4, 2), (3, 2)]);

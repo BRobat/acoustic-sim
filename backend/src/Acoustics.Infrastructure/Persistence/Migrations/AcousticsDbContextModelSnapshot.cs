@@ -163,6 +163,96 @@ namespace Acoustics.Infrastructure.Persistence.Migrations
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Name = "Parquet",
                             Scattering = 0.050000000000000003
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-00000000000c"),
+                            Absorption = new[] { 0.012999999999999999, 0.014999999999999999, 0.02, 0.029999999999999999, 0.040000000000000001, 0.050000000000000003 },
+                            Category = "Wall",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Plaster on masonry (smooth)",
+                            Scattering = 0.050000000000000003
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-00000000000d"),
+                            Absorption = new[] { 0.01, 0.01, 0.02, 0.02, 0.02, 0.029999999999999999 },
+                            Category = "Wall",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Brick (painted)",
+                            Scattering = 0.10000000000000001
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-00000000000e"),
+                            Absorption = new[] { 0.01, 0.01, 0.014999999999999999, 0.02, 0.02, 0.02 },
+                            Category = "Floor",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Concrete or terrazzo floor",
+                            Scattering = 0.050000000000000003
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-00000000000f"),
+                            Absorption = new[] { 0.02, 0.029999999999999999, 0.029999999999999999, 0.029999999999999999, 0.029999999999999999, 0.02 },
+                            Category = "Floor",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Vinyl, linoleum or cork on concrete",
+                            Scattering = 0.050000000000000003
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-000000000010"),
+                            Absorption = new[] { 0.14999999999999999, 0.11, 0.10000000000000001, 0.070000000000000007, 0.059999999999999998, 0.070000000000000007 },
+                            Category = "Floor",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Wood floor (on joists)",
+                            Scattering = 0.050000000000000003
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-000000000011"),
+                            Absorption = new[] { 0.080000000000000002, 0.23999999999999999, 0.56999999999999995, 0.68999999999999995, 0.70999999999999996, 0.72999999999999998 },
+                            Category = "Floor",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Carpet on underlay",
+                            Scattering = 0.10000000000000001
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-000000000012"),
+                            Absorption = new[] { 0.17999999999999999, 0.059999999999999998, 0.040000000000000001, 0.029999999999999999, 0.02, 0.02 },
+                            Category = "Glazing",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Glass (large heavy pane)",
+                            Scattering = 0.050000000000000003
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-000000000013"),
+                            Absorption = new[] { 0.029999999999999999, 0.040000000000000001, 0.11, 0.17000000000000001, 0.23999999999999999, 0.34999999999999998 },
+                            Category = "Absorber",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Light curtain (flat against wall)",
+                            Scattering = 0.10000000000000001
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-000000000014"),
+                            Absorption = new[] { 0.070000000000000007, 0.31, 0.48999999999999999, 0.75, 0.69999999999999996, 0.59999999999999998 },
+                            Category = "Absorber",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Medium curtain (draped)",
+                            Scattering = 0.29999999999999999
+                        },
+                        new
+                        {
+                            Id = new Guid("0b1e0000-0000-4000-8000-000000000015"),
+                            Absorption = new[] { 0.01, 0.01, 0.01, 0.01, 0.02, 0.02 },
+                            Category = "Wall",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Glazed tile or marble",
+                            Scattering = 0.050000000000000003
                         });
                 });
 

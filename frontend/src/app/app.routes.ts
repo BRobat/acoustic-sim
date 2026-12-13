@@ -10,6 +10,11 @@ export const routes: Routes = [
     loadComponent: () => import('./shell/login-page.component').then((m) => m.LoginPageComponent),
   },
   {
+    // The demo needs no account: everything runs and stays in the browser.
+    path: 'demo',
+    loadComponent: () => import('./demo/demo-page.component').then((m) => m.DemoPageComponent),
+  },
+  {
     path: 'rooms',
     canActivate: [authGuard],
     loadComponent: () => import('./shell/rooms-page.component').then((m) => m.RoomsPageComponent),
@@ -18,7 +23,8 @@ export const routes: Routes = [
     path: 'rooms/:id',
     canActivate: [authGuard],
     canDeactivate: [unsavedChangesGuard],
-    loadComponent: () => import('./editor/editor-page.component').then((m) => m.EditorPageComponent),
+    loadComponent: () =>
+      import('./editor/editor-page.component').then((m) => m.EditorPageComponent),
   },
   { path: '**', redirectTo: 'rooms' },
 ];

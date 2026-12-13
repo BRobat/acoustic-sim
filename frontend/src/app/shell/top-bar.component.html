@@ -28,6 +28,7 @@
   </select>
 }
 
+@if (features.detailedSimulation) {
 <nav class="ml-2 flex rounded-md border border-slate-700 p-0.5" aria-label="Mode">
   @for (m of modes; track m.id) {
     <button
@@ -40,12 +41,14 @@
     </button>
   }
 </nav>
+}
 
 @if (store.mode() === 'edit' && !store.readOnly()) {
   <div class="ml-2 flex items-center gap-1">
     <button class="btn" title="Undo (Ctrl/Cmd+Z)" [disabled]="!store.canUndo()" (click)="store.undo()">↶</button>
     <button class="btn" title="Redo (Shift+Ctrl/Cmd+Z)" [disabled]="!store.canRedo()" (click)="store.redo()">↷</button>
     <span class="mx-1 h-5 w-px bg-slate-700"></span>
+    @if (features.detailedSimulation) {
     <button
       class="btn"
       [class.btn-active]="store.placement() === 'source'"
@@ -62,6 +65,7 @@
     >
       + Receiver
     </button>
+    }
     <button
       class="btn"
       [class.btn-active]="store.placement() === 'furniture'"

@@ -15,6 +15,7 @@ import {
   MeshStandardMaterial,
   Object3D,
   Path,
+  PlaneGeometry,
   Quaternion,
   Shape,
   ShapeGeometry,
@@ -22,6 +23,7 @@ import {
   Vector3,
 } from 'three';
 import {
+  Opening,
   RoomDoc,
   ShapeSurface,
   Vec3,
@@ -39,6 +41,7 @@ import { PickKind } from './picking';
 
 /** Walls are extruded this far outward so their inner faces lie on the acoustic surface. */
 export const WALL_THICKNESS = 0.1;
+const OPENING_FRAME = 0x334155;
 const CUTAWAY_HEIGHT = 0.3;
 const CUTAWAY_OPACITY = 0.25;
 const CUTAWAY_THRESHOLD = 0.2;
@@ -178,7 +181,7 @@ export class RoomLayer {
     for (const { wall, segment: seg, length: len, normal: n, ref } of allWalls(doc)) {
       const surface = byId.get(wall.id);
       if (len < EPS || !surface) continue; // zero-length connector mid-drag
-      this.addWall(surface, seg.a, seg.b, n, ref.loop === 0, colour(wall.materialId));
+      this.addWall(surface, seg.a, seg.b, n, ref.loop === 0, colour(wall.materialId), wall.openings ?? [], colour);
     }
 
     for (const s of shape.surfaces) {
@@ -227,7 +230,16 @@ export class RoomLayer {
    * A wall as its polygon (bottom along the floor, top along the ceiling) extruded outward. Local
    * axes: x along the wall, y up from its lowest point, z across it; scaling y cuts it down.
    */
-  private addWall(surface: ShapeSurface, a: { x: number; z: number }, b: { x: number; z: number }, n: { x: number; z: number }, cutaway: boolean, colour: string): void {
+  private addWall(
+    surface: ShapeSurface,
+    a: { x: number; z: number },
+    b: { x: number; z: number },
+    n: { x: number; z: number },
+    cutaway: boolean,
+    colour: string,
+    openings: readonly Opening[] = [],
+    colourOf: (materialId: string) => string = () => colour,
+  ): void {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const along = new Vector3((b.x - a.x) / len, 0, (b.z - a.z) / len);
     const up = new Vector3(0, 1, 0);
@@ -237,8 +249,24 @@ export class RoomLayer {
     const outline2d = surface.polygon.map((p) => new Vector2((p.x - a.x) * along.x + (p.z - a.z) * along.z, p.y - y0));
     const geom = new ExtrudeGeometry(new Shape(outline2d), { depth: WALL_THICKNESS, bevelEnabled: false });
     // Extrusion runs along local +z; make it end up outside the room.
-    if (across.x * n.x + across.z * n.z < 0) geom.translate(0, 0, -WALL_THICKNESS);
+    const flipped = across.x * n.x + across.z * n.z < 0;
+    if (flipped) geom.translate(0, 0, -WALL_THICKNESS);
     const mesh = new Mesh<BufferGeometry, MeshStandardMaterial>(geom, new MeshStandardMaterial({ color: colour, roughness: 0.85 }));
+    // Windows and doors: thin panels just in front of the wall's room-side face (z = 0 in wall space), drawn in
+    // their material's colour with a dark frame. They don't take picks: clicking one selects its wall.
+    const inward = flipped ? 1 : -1;
+    for (const o of openings) {
+      const panel = new Mesh(
+        new PlaneGeometry(o.width, o.height),
+        new MeshStandardMaterial({ color: colourOf(o.materialId), roughness: o.kind === 'window' ? 0.2 : 0.7, side: DoubleSide }),
+      );
+      panel.position.set(o.offset + o.width / 2, o.sill - y0 + o.height / 2, inward * 0.012);
+      panel.raycast = () => undefined;
+      const frame = new LineSegments(new EdgesGeometry(panel.geometry), new LineBasicMaterial({ color: OPENING_FRAME }));
+      frame.raycast = () => undefined;
+      panel.add(frame);
+      mesh.add(panel);
+    }
     mesh.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(along, up, across));
     mesh.position.set(a.x, y0, a.z);
     mesh.userData = { id: surface.id, kind: 'wall' satisfies PickKind, normal: n };

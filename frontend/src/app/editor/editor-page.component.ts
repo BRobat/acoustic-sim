@@ -1,3 +1,4 @@
+import { FEATURES } from '../core/features';
 import { Location } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -67,7 +68,7 @@ export class EditorPageComponent {
       const id = this.id();
       untracked(() => {
         const mode = this.mode();
-        this.store.mode.set(isMode(mode) ? mode : 'edit');
+        this.store.mode.set(isMode(mode) && FEATURES.detailedSimulation ? mode : 'edit');
         this.simulations.selectedRunId.set(this.run() ?? null);
         const v = this.v();
         void this.session.open(id, Number.isFinite(v) ? v : null);

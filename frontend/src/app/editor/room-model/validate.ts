@@ -31,6 +31,7 @@ import {
   segmentEntersBox,
 } from './panel-layout';
 import { MAX_TILT_DEG } from './panels';
+import { allOpenings, openingProblem, openingsOverlap } from './openings';
 import { Issue, MIN_SURFACE_CLEARANCE, PanelNode, RoomDoc, Vec3, WallLoop, isSplit } from './types';
 
 /** At most this many panels per floor or ceiling (BE MaxPanelsPerTree). */
@@ -78,6 +79,9 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
     validateFurniturePlacement(doc, issues);
   }
 
+  // O1–O3: windows and doors, once the plan and panels are sound.
+  if (geometryOk && panelsOk && !issues.some((i) => i.code.startsWith('geometry.'))) validateOpenings(doc, issues);
+
   // G9: panels
   if (doc.panels.length > 0) {
     issues.push(issue('geometry.panels_not_supported', 'Free-standing panels are not supported yet', []));
@@ -122,7 +126,13 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
   // M1/M2: materials
   if (materials) {
     const byId = new Map(materials.map((m) => [m.id, m]));
-    const surfaces = [...allLoops(doc).flatMap((l) => l.walls), ...leaves(doc.floor), ...leaves(doc.ceiling), ...doc.furniture];
+    const surfaces = [
+      ...allLoops(doc).flatMap((l) => l.walls),
+      ...leaves(doc.floor),
+      ...leaves(doc.ceiling),
+      ...doc.furniture,
+      ...allOpenings(doc).map((x) => x.opening),
+    ];
     const missing = surfaces.filter((s) => !byId.has(s.materialId));
     if (missing.length) {
       issues.push(issue('material.not_found', 'Some surfaces use an unknown material', missing.map((s) => s.id)));
@@ -143,6 +153,31 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
     }
   }
   return issues;
+}
+
+/** O1: each opening fits its wall; O2: no overlaps within a wall; O3: only walls of the outer loop have openings. */
+function validateOpenings(doc: RoomDoc, issues: Issue[]): void {
+  const inColumns = doc.holes.flatMap((h) => h.walls.flatMap((w) => w.openings ?? []));
+  if (inColumns.length) {
+    issues.push(
+      issue('geometry.invalid_opening', 'Windows and doors can only be in the outer walls', inColumns.map((o) => o.id)),
+    );
+  }
+  doc.walls.forEach((wall, index) => {
+    const list = wall.openings ?? [];
+    for (const o of list) {
+      const problem = openingProblem(doc, index, o);
+      if (problem) {
+        const what = o.kind === 'door' ? 'A door' : 'A window';
+        issues.push(issue('geometry.invalid_opening', `${what}: ${problem}`, [o.id, wall.id]));
+      }
+    }
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++)
+        if (openingsOverlap(list[i], list[j])) {
+          issues.push(issue('geometry.opening_overlap', 'Windows or doors overlap', [list[i].id, list[j].id, wall.id]));
+        }
+  });
 }
 
 /** Returns false when the outline is too broken for placement checks to be meaningful. */

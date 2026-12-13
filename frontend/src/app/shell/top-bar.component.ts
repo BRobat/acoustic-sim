@@ -1,3 +1,4 @@
+import { FEATURES } from '../core/features';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -21,6 +22,7 @@ export class TopBarComponent {
   protected readonly issuesOpen = signal(false);
   protected readonly maxName = MAX_ROOM_NAME;
 
+  protected readonly features = FEATURES;
   protected readonly modes: { id: EditorMode; label: string }[] = [
     { id: 'edit', label: 'Edit' },
     { id: 'simulate', label: 'Simulate' },

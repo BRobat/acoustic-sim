@@ -101,6 +101,8 @@ export function deleteCorner(doc: RoomDoc, vertexId: string): DeleteCornerResult
   const inLen = segLength(loopSegment(view, incoming));
   const outLen = segLength(loopSegment(view, j));
   const keep = outLen > inLen + EPS ? 'outgoing' : 'incoming';
+  const dropped = keep === 'outgoing' ? view.walls[incoming] : view.walls[j];
+  if (dropped.openings?.length) return reject('Remove the windows and doors from the shorter wall first');
   const next = removeVertex(view, j, keep);
   if (!outlineValid(next, loopSign(view))) return reject('Deleting this corner would make the room invalid');
   const kept = keep === 'outgoing' ? view.walls[j] : view.walls[incoming];

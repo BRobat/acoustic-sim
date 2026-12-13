@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Acoustics.Api\Acoustics.Api.csproj" />
+    <Compile Include="..\Acoustics.Domain.Tests\Shared\SharedData.cs" Link="Shared\SharedData.cs" />
     <ProjectReference Include="..\..\src\Acoustics.Infrastructure\Acoustics.Infrastructure.csproj" />
   </ItemGroup>
 

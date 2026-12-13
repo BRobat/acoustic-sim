@@ -4,6 +4,12 @@ namespace Acoustics.Infrastructure.Persistence;
 
 /// <summary>
 /// The built-in material library, seeded by a migration (spec §9). Ids are fixed so they never change.
+/// <para>
+/// The source of truth is <c>shared/materials/library.json</c> (with a citation per entry), which the frontend reads
+/// directly. This class mirrors it so the Docker build (context <c>backend/</c>) does not need the shared folder;
+/// <c>BuiltInMaterialsLibraryTests</c> fails if the two differ. Adding a material: add it to the JSON, here, and
+/// create an EF migration that seeds it.
+/// </para>
 ///
 /// Absorption sources: representative random-incidence values as reproduced in widely used tables, chiefly
 ///   [E] F. A. Everest &amp; K. C. Pohlmann, "Master Handbook of Acoustics", absorption coefficient appendix;
@@ -28,6 +34,16 @@ public static class BuiltInMaterials
     public static readonly Guid MineralWool50 = Guid.Parse("0b1e0000-0000-4000-8000-000000000009");
     public static readonly Guid AudienceSeats = Guid.Parse("0b1e0000-0000-4000-8000-00000000000a");
     public static readonly Guid Parquet = Guid.Parse("0b1e0000-0000-4000-8000-00000000000b");
+    public static readonly Guid PlasterOnMasonry = Guid.Parse("0b1e0000-0000-4000-8000-00000000000c");
+    public static readonly Guid BrickPainted = Guid.Parse("0b1e0000-0000-4000-8000-00000000000d");
+    public static readonly Guid ConcreteFloor = Guid.Parse("0b1e0000-0000-4000-8000-00000000000e");
+    public static readonly Guid ResilientFloor = Guid.Parse("0b1e0000-0000-4000-8000-00000000000f");
+    public static readonly Guid WoodFloor = Guid.Parse("0b1e0000-0000-4000-8000-000000000010");
+    public static readonly Guid CarpetOnUnderlay = Guid.Parse("0b1e0000-0000-4000-8000-000000000011");
+    public static readonly Guid GlassHeavy = Guid.Parse("0b1e0000-0000-4000-8000-000000000012");
+    public static readonly Guid CurtainLight = Guid.Parse("0b1e0000-0000-4000-8000-000000000013");
+    public static readonly Guid CurtainMedium = Guid.Parse("0b1e0000-0000-4000-8000-000000000014");
+    public static readonly Guid GlazedTile = Guid.Parse("0b1e0000-0000-4000-8000-000000000015");
 
     public static IReadOnlyList<Material> All { get; } =
     [
@@ -53,6 +69,26 @@ public static class BuiltInMaterials
         Make(AudienceSeats, "Audience / upholstered seats", "Furnishing", [0.39, 0.57, 0.80, 0.94, 0.92, 0.87], 0.70),
         // [V] "Parquet on concrete"
         Make(Parquet, "Parquet", "Floor", [0.04, 0.04, 0.07, 0.06, 0.06, 0.07], 0.05),
+        // [E] "Plaster, gypsum or lime, smooth finish on tile or brick"
+        Make(PlasterOnMasonry, "Plaster on masonry (smooth)", "Wall", [0.013, 0.015, 0.02, 0.03, 0.04, 0.05], 0.05),
+        // [E] "Brick, unglazed, painted"
+        Make(BrickPainted, "Brick (painted)", "Wall", [0.01, 0.01, 0.02, 0.02, 0.02, 0.03], 0.10),
+        // [E] "Floors: concrete or terrazzo"
+        Make(ConcreteFloor, "Concrete or terrazzo floor", "Floor", [0.01, 0.01, 0.015, 0.02, 0.02, 0.02], 0.05),
+        // [E] "Floors: linoleum, asphalt, rubber, or cork tile on concrete"
+        Make(ResilientFloor, "Vinyl, linoleum or cork on concrete", "Floor", [0.02, 0.03, 0.03, 0.03, 0.03, 0.02], 0.05),
+        // [E] "Floors: wood"
+        Make(WoodFloor, "Wood floor (on joists)", "Floor", [0.15, 0.11, 0.10, 0.07, 0.06, 0.07], 0.05),
+        // [E] "Carpet, heavy, on 40 oz hairfelt or foam rubber"
+        Make(CarpetOnUnderlay, "Carpet on underlay", "Floor", [0.08, 0.24, 0.57, 0.69, 0.71, 0.73], 0.10),
+        // [E] "Glass, large panes of heavy plate glass"
+        Make(GlassHeavy, "Glass (large heavy pane)", "Glazing", [0.18, 0.06, 0.04, 0.03, 0.02, 0.02], 0.05),
+        // [E] "Light velour, 10 oz/sq yd, hung straight, in contact with wall"
+        Make(CurtainLight, "Light curtain (flat against wall)", "Absorber", [0.03, 0.04, 0.11, 0.17, 0.24, 0.35], 0.10),
+        // [E] "Medium velour, 14 oz/sq yd, draped to half area"
+        Make(CurtainMedium, "Medium curtain (draped)", "Absorber", [0.07, 0.31, 0.49, 0.75, 0.70, 0.60], 0.30),
+        // [E] "Marble or glazed tile"
+        Make(GlazedTile, "Glazed tile or marble", "Wall", [0.01, 0.01, 0.01, 0.01, 0.02, 0.02], 0.05),
     ];
 
     private static Material Make(Guid id, string name, string category, double[] absorption, double scattering) => new()
