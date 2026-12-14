@@ -35,9 +35,9 @@ public sealed record RoomGeometry(
 {
     /// <summary>
     /// The newest schema version. Version 1 (no holes), 2 (holes, flat floor and ceiling), 3 (floor and ceiling
-    /// panels, no furniture) and 4 (furniture, no windows or doors) are still accepted.
+    /// panels, no furniture) 4 (boxes) and 5 (openings) remain valid. Typed furnishings need v6.
     /// </summary>
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 6;
     public const int MinSchemaVersion = 1;
 
     /// <summary>The columns. A missing <c>holes</c> key (every v1 document) reads as an empty list.</summary>

@@ -41,6 +41,29 @@ describe('ReverbCardComponent', () => {
     expect(text(f)).toContain('not certified acoustic compliance');
   });
 
+  it('previews six bands, undoes and clears stale previews on edits', () => {
+    const store = TestBed.inject(EditorStore);
+    store.roomType.set('living-room');
+    const original = store.room();
+    const f = render();
+    const click = (label: string) => {
+      const buttons = Array.from((f.nativeElement as HTMLElement).querySelectorAll('button'));
+      buttons.find((b) => b.textContent.trim() === label)!.click();
+      f.detectChanges();
+    };
+    const before = text(f);
+    click('Preview');
+    expect(text(f)).toContain('Undo preview');
+    expect(f.nativeElement.querySelectorAll('tbody tr')).toHaveLength(6);
+    expect(store.room()).toBe(original);
+    click('Undo preview');
+    expect(text(f)).toBe(before);
+    click('Preview');
+    store.roomType.set('bedroom');
+    f.detectChanges();
+    expect(text(f)).not.toContain('Undo preview');
+  });
+
   it('follows the language (Polish number format while the Polish texts are still empty)', () => {
     TestBed.inject(EditorStore).roomType.set('bedroom');
     TestBed.inject(I18nService).setLang('pl');

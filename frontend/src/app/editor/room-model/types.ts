@@ -138,6 +138,8 @@ export interface HeatmapSettings {
  * is `height` tall from there; its sides reach down to the floor. One material covers the top and sides.
  */
 export interface Furniture {
+  readonly furnishingType?: string;
+  readonly rating?: { readonly source: string; readonly absorptionArea: readonly number[] };
   readonly id: string;
   readonly name: string;
   readonly materialId: string;
@@ -162,8 +164,8 @@ export interface WallLoop {
 }
 
 export interface RoomDoc {
-  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels, 4 with furniture, 5 with windows/doors; the serializer picks the lowest that fits. */
-  readonly schemaVersion: 1 | 2 | 3 | 4 | 5;
+  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels, 4 with furniture, 5 with windows/doors, 6 with typed furniture; the serializer picks the lowest that fits. */
+  readonly schemaVersion: 1 | 2 | 3 | 4 | 5 | 6;
   readonly height: number;
   readonly snapStep: number;
   /** The outer loop. */

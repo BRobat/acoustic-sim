@@ -97,6 +97,22 @@ public sealed class RoomTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Typed_furniture_and_its_measurement_round_trip_as_v6()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var g = TestData.FurnitureGeometry();
+        g["schemaVersion"] = 6;
+        var box = g["furniture"]![0]!;
+        box["furnishingType"] = "sofa";
+        box["rating"] = new JsonObject { ["source"] = "fixture", ["absorptionArea"] = new JsonArray(1, 2, 3, 4, 5, 6) };
+        var id = await CreateRoomAsync(client, geometry: g);
+        var room = await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK);
+        var saved = room!["geometry"]!;
+        Assert.Equal(6, saved["schemaVersion"]!.GetValue<int>());
+        Assert.True(JsonNode.DeepEquals(g["furniture"], saved["furniture"]));
+    }
+
+    [Fact]
     public async Task A_room_with_furniture_round_trips_as_version_4()
     {
         var (client, _) = await factory.CreateUserClientAsync();

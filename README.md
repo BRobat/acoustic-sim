@@ -41,6 +41,17 @@ cd frontend && npx ng test --watch=false
 cd backend && dotnet test   # the API tests need Docker (Testcontainers starts Postgres)
 ```
 
+## Trying acoustic treatments
+
+Choose a room type in the demo or editor. Under **Try a change**, preview a suggested treatment to compare
+the verdict and six octave bands. **Undo preview** returns to the current room. Changes to the room also reset
+the preview. Suggestions are temporary and depend on the target and available surfaces. Check installation
+conditions and physical fit separately.
+
+Select an individual furniture box to assign its type. If you have a test report, enter its source and six
+equivalent absorption areas per item in m² from 125 Hz through 4 kHz. A typed item without a measurement
+is flagged and excluded from absorption. Unassigned boxes retain the original surface estimate.
+
 ## Adding a material
 
 1. Add it to `shared/materials/library.json` with a `source` (reference key and the item's name in that source).

@@ -1,15 +1,7 @@
-# Next iteration: Step 4, interactive furnishing and treatment swaps
+# Next iteration · Step 5 · One-page client PDF
 
-Paste the "Prompt" section into a new Claude Code session on this repository. The rest of this file is context the
-prompt points to.
-
-## Prompt
-
-> Read `docs/next-iteration.md`, `README.md` and `CHANGELOG.md` first. Then implement Step 4 as described under
-> "Step 4 task" in `docs/next-iteration.md`, following the conventions listed there. Before adding furnishing or
-> treatment data, show me the sources you intend to cite and what each one actually covers, and wait for my
-> approval. Add tests for every calculation change, update `CHANGELOG.md`, and at the end rewrite
-> `docs/next-iteration.md` for Step 5.
+Read the README and changelog, then implement the PDF export below. Keep the report in the browser.
+Reuse the live analysis and verdict. Keep the model limits and source caveats visible.
 
 ## Product in one paragraph
 
@@ -22,7 +14,7 @@ rooms, low-frequency modes or sound insulation between flats). Cheap to run (bro
 features later (keep features separable, no billing yet), English first and structured for Polish.
 
 Roadmap: 1 calculation core + cited materials (done) · 2 geometry review + warnings + demo (done) · 3 verdicts +
-room-type targets (done) · **4 interactive furnishing/treatment swaps** · 5 one-page PDF report · 6 validation
+room-type targets (done) · 4 treatment previews and furnishing types (done, object values pending) · **5 one-page PDF report** · 6 validation
 harness (reference rooms with measured RT60 + script reporting error per band) · 7 imports (DXF first, then OBJ).
 
 ## Where things are
@@ -30,6 +22,8 @@ harness (reference rooms with measured RT60 + script reporting error per band) �
 | What | Where |
 |---|---|
 | Calculation core (pure TS, no Angular) | `frontend/src/app/acoustics/`: `reverb.ts` (Sabine/Eyring, objects, contributions), `air.ts`, `surfaces.ts` (openings), `warnings.ts`, `targets.ts`, `verdict.ts`, `material-library.ts`, `estimator.ts` |
+| Treatment data and previews | `shared/furnishings/catalogue.json`, `acoustics/furnishings.ts`, `acoustics/fixes.ts` |
+| Object measurements and types | `editor/panels/furniture-panel.component.ts`, `editor/room-model/serialize.ts`, backend `Geometry/Furniture.cs` |
 | Room-type targets (cited, per market) | `shared/targets/room-types.json`, loaded by `acoustics/targets.ts` (`targetFor`, `resolveTarget`) |
 | Verdict | `acoustics/verdict.ts` (`roomVerdict`): level, offBy, bands, `absorption.toLimit` / `toCentre` (ΔA at mid frequencies) |
 | Adapter from the editor's room document | `acoustics/from-room-doc.ts` (`analyseRoomDoc` = estimate + facts + warnings) |
@@ -75,26 +69,25 @@ If the Docker daemon is not running, start it in the background with `dockerd`, 
 `dotnet test tests/Acoustics.Api.Tests`. The solver tests take about 8 minutes. EF migrations:
 `dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/Acoustics.Infrastructure --startup-project src/Acoustics.Api`.
 
-## Step 4 task
+## Step 5 task
 
-1. **Furnishing catalogue** `shared/furnishings/catalogue.json`: common residential and small-office items (sofa,
-   armchair, bed, bookshelf full/empty, rug, curtains as a fix, upholstered chairs, acoustic panels, ceiling
-   rafts, a person) with an **equivalent absorption area per object** per octave (m², ISO 354 for single objects)
-   or, for flat items, an absorption coefficient and area. Cite each value; mark unchecked ones. Mirror on the
-   backend only if the backend needs it (it currently does not run the estimate).
-2. **Furniture boxes get a furnishing type** instead of a surface material (today a sofa is a box with a surface
-   material, which is wrong). The core already supports objects (`AbsorbingObject` in `reverb.ts`); extend the
-   adapter (`from-room-doc.ts`) to pass furnishings as objects. This is a geometry change: decide with the user
-   whether it is a schema bump (v6) and how existing boxes migrate (never silently: flag boxes without a type).
-3. **Fix suggestions** (pure, in `acoustics/`): from the verdict's `absorption.toLimit` / `toCentre` and the bands
-   that stand out, propose a short ranked list of fixes from the catalogue (e.g. "add a 2 × 3 m rug and lined
-   curtains", "add 4 m² of wall panels"), each with its effect on T_mid and the bands, and a note when a fix mainly
-   helps high frequencies (rugs, curtains) while the problem is in the bass. Keep it deterministic and tested with
-   hand-checked numbers.
-4. **Interactive swaps in the UI**: try a fix with one click, see the verdict update live, undo it; compare
-   before/after. Keep the fix list separable as a possible paid feature (a flag in `features.ts`).
-5. **Curtains**: draped curtain coefficients apply to the flat area the curtain covers; explain that in the UI when
-   curtains are offered as a fix.
+- Offer a one-page client PDF from the demo and editor. Keep export behind its own feature flag.
+- Show the room, dimensions, room type, target, verdict, mid-frequency estimate and six octave bands.
+  If a preview is active, distinguish the current design from the proposed changes, including areas and assumptions.
+- Reuse the calculation results and language settings. Include the design-guidance disclaimer, warnings,
+  unchecked sources and omitted items. Avoid exporting an apparently complete analysis when input is invalid.
+- Check page fit with long room names, a combined treatment, and a room without a preview.
+  Test the report data mapping, update the changelog and prepare the Step 6 validation handoff.
+
+## Step 4 limitations to preserve in reports
+
+- The approved flat treatments reference existing unchecked library rows. Heavy carpet on underlay is a proxy
+  for a heavy rug with underlay. Window area is the projected coverage of the drape. Areas can span several
+  surfaces and do not guarantee a physical fit. The preview resets on edits and is never saved as geometry.
+- No verified per-object values were supplied. A typed box keeps its displacement but contributes absorption only
+  with a designer-entered source and six equivalent areas. Unassigned boxes keep the legacy surface calculation.
+  Before adding object defaults, review the actual test reports and obtain source approval.
+- Detailed solvers still use box materials. The new ratings apply to the browser estimate only.
 
 ## Open items from Step 3
 

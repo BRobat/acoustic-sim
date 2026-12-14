@@ -3,6 +3,7 @@
  * Features are added here as they are built.
  */
 export interface FeatureFlags {
+  readonly treatmentPreviews: boolean;
   /**
    * The detailed simulation (ray tracing and wave solver on the server, with heatmaps and animations). Hidden while
    * the product focuses on the fast comfort check; the code stays in place.
@@ -11,5 +12,6 @@ export interface FeatureFlags {
 }
 
 export const FEATURES: FeatureFlags = {
+  treatmentPreviews: true,
   detailedSimulation: false,
 };

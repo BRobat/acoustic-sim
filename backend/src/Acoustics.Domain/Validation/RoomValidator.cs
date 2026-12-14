@@ -47,6 +47,9 @@ public sealed class RoomValidator(RoomValidationOptions options)
         else if (g.SchemaVersion < 5 && g.HasOpenings())
             errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Windows and doors need schema version 5"));
 
+        else if (g.SchemaVersion < 6 && g.Furniture.Any(f => f.FurnishingType != null || f.Rating != null))
+            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Typed furnishings need schema version 6"));
+
         CheckDuplicateIds(g, errors);
         CheckPolygon(g, errors);
         bool panelsOk = CheckPanels(g, g.Floor, "floor", errors) & CheckPanels(g, g.Ceiling, "ceiling", errors);
@@ -330,6 +333,11 @@ public sealed class RoomValidator(RoomValidationOptions options)
                     ? $"Box {f.Id} must be at least {MinFurnitureSize} m in every direction" :
                 !(f.Width <= MaxHeight && f.Depth <= MaxHeight && f.Height <= MaxHeight)
                     ? $"Box {f.Id} must be at most {MaxHeight} m in every direction" :
+                f.FurnishingType is { } type && (string.IsNullOrWhiteSpace(type) || type.Length > 64)
+                    ? $"Box {f.Id} needs a furnishing type" :
+                f.Rating is { } rating && (f.FurnishingType is null || string.IsNullOrWhiteSpace(rating.Source) ||
+                    rating.AbsorptionArea is not { Length: 6 } || rating.AbsorptionArea.Any(a => !double.IsFinite(a) || a < 0))
+                    ? $"Box {f.Id} needs a type, source and six non-negative absorption areas" :
                 string.IsNullOrEmpty(f.MaterialId) ? $"Box {f.Id} has no material" :
                 null;
             if (problem is null) continue;

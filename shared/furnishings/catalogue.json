@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "bandsHz": [125, 250, 500, 1000, 2000, 4000],
+  "objects": [
+    "sofa", "armchair", "bed", "bookshelf-full", "bookshelf-empty",
+    "upholstered-chair", "ceiling-raft", "person"
+  ],
+  "treatments": [
+    { "key": "rug", "surface": "floor", "material": "carpet-heavy-on-underlay" },
+    { "key": "carpet", "surface": "floor", "material": "carpet-heavy-on-concrete", "requires": "concrete-floor" },
+    { "key": "curtain", "surface": "window", "material": "curtain-heavy-draped" },
+    { "key": "panel", "surface": "wall", "material": "mineral-wool-50" }
+  ]
+}

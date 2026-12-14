@@ -23,7 +23,11 @@ public sealed record Furniture(
     double Height,
     double YawDeg = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    double Elevation = 0)
+    double Elevation = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? FurnishingType = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ObjectRating? Rating = null)
 {
     /// <summary>True when the box is lifted off the floor (it has a bottom face and air below).</summary>
     public bool Floats() => Elevation > 0;
@@ -230,3 +234,6 @@ public static class FurnitureLayout
         return (min, max);
     }
 }
+
+/// <summary>Equivalent absorption area per item in m², 125 Hz to 4 kHz, supplied by the designer.</summary>
+public sealed record ObjectRating(string Source, double[] AbsorptionArea);

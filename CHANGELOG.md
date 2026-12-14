@@ -4,6 +4,19 @@ Short notes per shippable step. Newest first.
 
 ## Unreleased
 
+### Step 4 · Furnishing types and interactive treatment previews
+
+- The demo and editor rank up to three treatment options by remaining absorption deficit, octave deviations
+  and proximity to the target centre. Preview one, compare six bands, then undo. Editing the room cancels
+  the preview. The feature switch is `FEATURES.treatmentPreviews`.
+- Treatments replace covered area. The catalogue links to existing unchecked material entries for carpet,
+  draped velour and rigid-backed fibre panels. The rug estimate uses heavy carpet on underlay. Check fit separately.
+- Schema v6 saves furnishing types and optional sourced equivalent areas per object. Unassigned boxes retain
+  their original face materials and show a warning. A typed item with no measurements contributes no absorption
+  and appears in the list of omissions. No per-object defaults were assumed. Older documents remain readable.
+- The API accepts v6 in existing room geometry JSON. Deploy the backend before saving typed rooms.
+
+
 ### Step 3: plain-language verdicts and room-type targets
 - **Room-type targets** in `shared/targets/room-types.json`: per room type and market, a target for T_mid (mean of
   500 Hz and 1 kHz, Eyring), fixed or volume-dependent, an optional per-octave tolerance, the cited sources with

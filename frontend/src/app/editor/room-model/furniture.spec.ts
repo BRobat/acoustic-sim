@@ -32,7 +32,16 @@ import { validate } from './validate';
 
 // Mirrors backend FurnitureShapeTests and FurnitureValidationTests: 6 × 4 m rooms, 3 m high.
 
-const box = (id: string, x: number, z: number, w = 1, d = 0.6, h = 0.75, yawDeg = 0, elevation = 0): Furniture => ({
+const box = (
+  id: string,
+  x: number,
+  z: number,
+  w = 1,
+  d = 0.6,
+  h = 0.75,
+  yawDeg = 0,
+  elevation = 0,
+): Furniture => ({
   id,
   name: `Box ${id}`,
   materialId: 'mat-carpet',
@@ -44,16 +53,28 @@ const box = (id: string, x: number, z: number, w = 1, d = 0.6, h = 0.75, yawDeg 
   yawDeg,
   ...(elevation ? { elevation } : {}),
 });
-const withBoxes = (doc: RoomDoc, ...boxes: Furniture[]): RoomDoc => ({ ...doc, furniture: [...doc.furniture, ...boxes] });
+const withBoxes = (doc: RoomDoc, ...boxes: Furniture[]): RoomDoc => ({
+  ...doc,
+  furniture: [...doc.furniture, ...boxes],
+});
 const codes = (doc: RoomDoc) => validate(doc).map((i) => i.code);
 
 describe('furniture shape', () => {
   it('adds four outward sides and a top after the room surfaces', () => {
     const shape = roomShape(withBoxes(rect(), box('b', 4, 2)));
-    expect(shape.surfaces.map((s) => s.id).slice(-5)).toEqual(['b:s0', 'b:s1', 'b:s2', 'b:s3', 'b:top']);
+    expect(shape.surfaces.map((s) => s.id).slice(-5)).toEqual([
+      'b:s0',
+      'b:s1',
+      'b:s2',
+      'b:s3',
+      'b:top',
+    ]);
     const sides = shape.surfaces.filter((s) => s.kind === 'furniture' && s.id !== 'b:top');
     for (const s of sides) {
-      const mid = s.polygon.reduce((a, p) => ({ x: a.x + p.x / s.polygon.length, z: a.z + p.z / s.polygon.length }), { x: 0, z: 0 });
+      const mid = s.polygon.reduce(
+        (a, p) => ({ x: a.x + p.x / s.polygon.length, z: a.z + p.z / s.polygon.length }),
+        { x: 0, z: 0 },
+      );
       expect((mid.x - 4) * s.normal.x + (mid.z - 2) * s.normal.z).toBeGreaterThan(0);
       expect(Math.max(...s.polygon.map((p) => p.y))).toBeCloseTo(0.75, 9);
     }
@@ -124,7 +145,11 @@ describe('stacked and floating boxes', () => {
   });
 
   it('hides the faces where one box rests on another', () => {
-    const doc = withBoxes(rect(), box('a', 4, 2, 1, 0.6, 0.75), box('b', 4, 2, 0.5, 0.3, 0.2, 0, 0.75));
+    const doc = withBoxes(
+      rect(),
+      box('a', 4, 2, 1, 0.6, 0.75),
+      box('b', 4, 2, 0.5, 0.3, 0.2, 0, 0.75),
+    );
     const shape = roomShape(doc);
     expect(shape.surfaces.some((s) => s.id === 'b:bottom')).toBe(false);
     const top = shape.surfaces.find((s) => s.id === 'a:top')!;
@@ -133,7 +158,9 @@ describe('stacked and floating boxes', () => {
     expect(shape.volume).toBeCloseTo(72 - 0.45 - 0.03, 9);
     expect(boxContaining(doc, { x: 4, y: 0.8, z: 2 })?.id).toBe('b');
 
-    const same = roomShape(withBoxes(rect(), box('a', 4, 2, 1, 0.6, 0.5), box('b', 4, 2, 1, 0.6, 0.5, 0, 0.5)));
+    const same = roomShape(
+      withBoxes(rect(), box('a', 4, 2, 1, 0.6, 0.5), box('b', 4, 2, 1, 0.6, 0.5, 0, 0.5)),
+    );
     expect(same.surfaces.some((s) => s.id === 'a:top' || s.id === 'b:bottom')).toBe(false);
     expect(same.volume).toBeCloseTo(72 - 0.6, 9);
   });
@@ -147,12 +174,27 @@ describe('stacked and floating boxes', () => {
       box('lamp', 4, 2, 0.2, 0.2, 0.4, 0, 0.75),
     );
     expect(codes(desk)).toEqual([]);
-    expect(codes(withBoxes(desk, box('x', 4, 2, 0.3, 0.3, 0.72)))).toEqual(['geometry.furniture_overlap']);
-    expect(codes(withBoxes(rect(), box('b', 4, 2, 1, 0.6, 0.75, 0, -0.1)))).toEqual(['geometry.invalid_furniture']);
+    expect(codes(withBoxes(desk, box('x', 4, 2, 0.3, 0.3, 0.72)))).toEqual([
+      'geometry.furniture_overlap',
+    ]);
+    expect(codes(withBoxes(rect(), box('b', 4, 2, 1, 0.6, 0.75, 0, -0.1)))).toEqual([
+      'geometry.invalid_furniture',
+    ]);
   });
 });
 
 describe('furniture serialization', () => {
+  it('preserves old boxes and round trips a mixed v6 room', () => {
+    const old = box('a', 1, 2);
+    const typed = {
+      ...box('b', 4, 2),
+      furnishingType: 'bed',
+      rating: { source: 'fixture', absorptionArea: [1, 2, 3, 4, 5, 6] },
+    };
+    const json = roomToJson(withBoxes(rect(), old, typed));
+    expect(json.schemaVersion).toBe(6);
+    expect(roomFromJson(JSON.parse(JSON.stringify(json))).furniture).toEqual([old, typed]);
+  });
   it('writes schema 4 only with furniture and reads a missing list as empty', () => {
     const json = roomToJson(withBoxes(rect(), box('b', 4, 2)));
     expect(json.schemaVersion).toBe(4);
@@ -166,25 +208,39 @@ describe('furniture serialization', () => {
 
 describe('furniture validation', () => {
   it('accepts boxes against a wall, against each other and turned', () => {
-    expect(validate(withBoxes(rect(), box('b', 4, 0.3), box('c', 5, 0.3), box('d', 4, 3, 1, 0.6, 0.75, 30)))).toEqual([]);
+    expect(
+      validate(
+        withBoxes(rect(), box('b', 4, 0.3), box('c', 5, 0.3), box('d', 4, 3, 1, 0.6, 0.75, 30)),
+      ),
+    ).toEqual([]);
   });
 
   it('rejects a box through a wall', () => {
-    const issue = validate(withBoxes(rect(), box('b', 5.8, 2))).find((i) => i.code === 'geometry.furniture_outside');
+    const issue = validate(withBoxes(rect(), box('b', 5.8, 2))).find(
+      (i) => i.code === 'geometry.furniture_outside',
+    );
     expect(issue?.ids).toEqual(['b', 'w2']);
   });
 
   it('rejects overlapping boxes and a box up to the ceiling', () => {
-    expect(codes(withBoxes(rect(), box('a', 3, 2), box('b', 3.5, 2.2)))).toContain('geometry.furniture_overlap');
-    expect(codes(withBoxes(rect(), box('b', 3, 2, 1, 0.6, 3)))).toContain('geometry.furniture_ceiling');
+    expect(codes(withBoxes(rect(), box('a', 3, 2), box('b', 3.5, 2.2)))).toContain(
+      'geometry.furniture_overlap',
+    );
+    expect(codes(withBoxes(rect(), box('b', 3, 2, 1, 0.6, 3)))).toContain(
+      'geometry.furniture_ceiling',
+    );
   });
 
   it('rejects tiny boxes', () => {
-    expect(codes(withBoxes(rect(), box('b', 3, 2, 1, 0.6, 0.01)))).toContain('geometry.invalid_furniture');
+    expect(codes(withBoxes(rect(), box('b', 3, 2, 1, 0.6, 0.01)))).toContain(
+      'geometry.invalid_furniture',
+    );
   });
 
   it('reports a receiver inside a box', () => {
-    const issue = validate(withBoxes(rect(), box('b', 4.5, 2, 1, 1, 1.5))).find((i) => i.code === 'placement.outside_room');
+    const issue = validate(withBoxes(rect(), box('b', 4.5, 2, 1, 1, 1.5))).find(
+      (i) => i.code === 'placement.outside_room',
+    );
     expect(issue?.message).toContain('inside Box b');
   });
 });
@@ -194,15 +250,31 @@ describe('furniture operations', () => {
     const added = addFurniture(rect(), { x: 3, z: 1 }, 'mat-wood', seqIds('f'));
     expect(added.id).toBe('f1');
     let doc = added.doc;
-    expect(doc.furniture[0]).toEqual({ id: 'f1', name: 'Box 1', materialId: 'mat-wood', x: 3, z: 1, width: 1, depth: 0.6, height: 0.75, yawDeg: 0 });
-    expect(addFurniture(doc, { x: 1, z: 3 }, 'mat-wood', seqIds('g')).doc.furniture[1].name).toBe('Box 2');
+    expect(doc.furniture[0]).toEqual({
+      id: 'f1',
+      name: 'Box 1',
+      materialId: 'mat-wood',
+      x: 3,
+      z: 1,
+      width: 1,
+      depth: 0.6,
+      height: 0.75,
+      yawDeg: 0,
+    });
+    expect(addFurniture(doc, { x: 1, z: 3 }, 'mat-wood', seqIds('g')).doc.furniture[1].name).toBe(
+      'Box 2',
+    );
 
     doc = ok(moveFurniture(doc, 'f1', { x: 2, z: 2 }));
     doc = ok(updateFurniture(doc, 'f1', { width: 2, height: 1.2 }));
     doc = ok(rotateFurniture(doc, 'f1', 200));
-    expect(doc.furniture[0]).toEqual(expect.objectContaining({ x: 2, z: 2, width: 2, height: 1.2, yawDeg: -160 }));
+    expect(doc.furniture[0]).toEqual(
+      expect.objectContaining({ x: 2, z: 2, width: 2, height: 1.2, yawDeg: -160 }),
+    );
     expect(updateFurniture(doc, 'f1', { width: 2 })).toBe(doc);
-    expect(updateFurniture(doc, 'f1', { depth: 0 })).toEqual(expect.objectContaining({ kind: 'rejection' }));
+    expect(updateFurniture(doc, 'f1', { depth: 0 })).toEqual(
+      expect.objectContaining({ kind: 'rejection' }),
+    );
 
     doc = ok(setSurfaceMaterial(doc, 'f1', 'mat-foam'));
     expect(doc.furniture[0].materialId).toBe('mat-foam');
@@ -213,7 +285,12 @@ describe('furniture operations', () => {
 describe('furniture groups and the clipboard', () => {
   // A desk: a top on two legs.
   const desk = () =>
-    withBoxes(rect(), box('top', 2, 2, 1.2, 0.6, 0.05, 0, 0.7), box('l1', 1.5, 2, 0.1, 0.1, 0.7), box('l2', 2.5, 2, 0.1, 0.1, 0.7));
+    withBoxes(
+      rect(),
+      box('top', 2, 2, 1.2, 0.6, 0.05, 0, 0.7),
+      box('l1', 1.5, 2, 0.1, 0.1, 0.7),
+      box('l2', 2.5, 2, 0.1, 0.1, 0.7),
+    );
   const all = ['top', 'l1', 'l2'];
 
   it('moves, lifts, turns, recolours and deletes boxes together', () => {
@@ -236,12 +313,12 @@ describe('furniture groups and the clipboard', () => {
     expect(l2.z).toBeCloseTo(2.5, 9);
     expect(codes(turned)).toEqual([]);
 
-    expect(ok(setFurnitureMaterial(desk(), ['l1', 'l2'], 'mat-foam')).furniture.map((f) => f.materialId)).toEqual([
-      'mat-carpet',
-      'mat-foam',
-      'mat-foam',
+    expect(
+      ok(setFurnitureMaterial(desk(), ['l1', 'l2'], 'mat-foam')).furniture.map((f) => f.materialId),
+    ).toEqual(['mat-carpet', 'mat-foam', 'mat-foam']);
+    expect(ok(deleteFurnitureGroup(desk(), ['l1', 'l2'])).furniture.map((f) => f.id)).toEqual([
+      'top',
     ]);
-    expect(ok(deleteFurnitureGroup(desk(), ['l1', 'l2'])).furniture.map((f) => f.id)).toEqual(['top']);
   });
 
   it('pastes a copied group under the pointer with new ids and names, keeping its layout', () => {
@@ -281,7 +358,9 @@ describe('fitting a new box', () => {
     expect(offWall.furniture[1]).toEqual(expect.objectContaining({ x: 1, z: 0.3 }));
     const offBox = fitFurniture(withBoxes(base, box('b', 3.5, 2, 1, 1)), 'b');
     expect(furnitureFits(offBox, offBox.furniture[1])).toBe(true);
-    expect(Math.hypot(offBox.furniture[1].x - 3.5, offBox.furniture[1].z - 2)).toBeLessThanOrEqual(0.5 + 1e-9);
+    expect(Math.hypot(offBox.furniture[1].x - 3.5, offBox.furniture[1].z - 2)).toBeLessThanOrEqual(
+      0.5 + 1e-9,
+    );
     const free = withBoxes(base, box('b', 5, 3));
     expect(fitFurniture(free, 'b')).toBe(free);
   });

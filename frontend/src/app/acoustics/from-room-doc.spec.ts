@@ -1,3 +1,4 @@
+import { Furniture } from '../editor/room-model/types';
 import { createDefaultRoom } from '../editor/room-model/default-room';
 import { reverbInputFromDoc } from './from-room-doc';
 import { libraryMaterial } from './material-library';
@@ -71,4 +72,36 @@ describe('reverbInputFromDoc', () => {
     );
     expect(r).toEqual({ ok: false, missingMaterialIds: ['unknown'] });
   });
+});
+
+it('counts one measured box once, preserves untyped faces and never guesses an unrated object', () => {
+  const doc = createDefaultRoom({
+    wallMaterialId: BUILT_IN.plaster,
+    floorMaterialId: BUILT_IN.parquet,
+    ceilingMaterialId: BUILT_IN.plaster,
+  });
+  const box = {
+    id: 'a',
+    name: 'Seat',
+    x: 2,
+    z: 2,
+    width: 1,
+    height: 1,
+    depth: 1,
+    yawDeg: 0,
+    materialId: BUILT_IN.plaster,
+  };
+  const typed = { ...box, furnishingType: 'armchair' };
+  const rating = { source: 'fixture', absorptionArea: [1, 2, 3, 4, 5, 6] };
+  const run = (f: Furniture) => {
+    const r = reverbInputFromDoc({ ...doc, furniture: [f] }, absorptionOf);
+    if (!r.ok) throw Error('missing');
+    return estimateReverb(r.input);
+  };
+  expect(run(box).totalSurfaceArea).toBeCloseTo(113);
+  expect(run(typed).objectAbsorptionArea[2]).toBe(0);
+  const measured = run({ ...typed, rating });
+  expect(measured.totalSurfaceArea).toBeCloseTo(108);
+  expect(measured.volume).toBeCloseTo(71);
+  expect(measured.absorptionArea[2]).toBeCloseTo(3.36 + 3);
 });

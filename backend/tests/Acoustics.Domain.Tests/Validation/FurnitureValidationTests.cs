@@ -25,6 +25,16 @@ public sealed class FurnitureValidationTests
     }
 
     [Fact]
+    public void Rated_furnishings_require_v6_and_six_bands()
+    {
+        var box = Box("b", 4, 2) with { FurnishingType = "bed", Rating = new("fixture", [1, 2, 3, 4, 5, 6]) };
+        var g = Rectangle().WithFurniture(box) with { SchemaVersion = 6 };
+        Assert.Empty(Validate(g));
+        Single(Validate(g with { SchemaVersion = 5 }), ErrorCodes.UnsupportedSchemaVersion);
+        Single(Validate(g with { Furniture = [box with { Rating = new("fixture", [1]) }] }), ErrorCodes.InvalidFurniture);
+    }
+
+    [Fact]
     public void Furniture_needs_schema_version_4() =>
         Single(Validate(Rectangle().WithFurniture(Box("b", 4, 2)) with { SchemaVersion = 3 }), ErrorCodes.UnsupportedSchemaVersion);
 

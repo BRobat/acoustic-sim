@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  linkedSignal,
+} from '@angular/core';
 import {
   BAND_CENTERS_HZ,
   InputWarning,
@@ -14,8 +21,12 @@ import {
   roomVerdict,
   targetFor,
   warningKey,
+  inputWarnings,
+  schroederFrequency,
 } from '../../acoustics';
-import { analyseRoomDoc } from '../../acoustics/from-room-doc';
+import { FEATURES } from '../../core/features';
+import { treatmentPreviews } from '../../acoustics/furnishings';
+import { RoomAnalysis, analyseRoomDoc } from '../../acoustics/from-room-doc';
 import { MaterialsStore } from '../../core/materials.store';
 import { SettingsService } from '../../core/settings/settings.service';
 import { I18nService } from '../../i18n/i18n.service';
@@ -25,6 +36,7 @@ import { RoomSessionService } from '../room-session.service';
 type Estimate =
   | {
       kind: 'ok';
+      analysis: RoomAnalysis;
       volume: number;
       sabine: number[];
       eyring: number[];
@@ -102,6 +114,19 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
           }
         </select>
       </label>
+      @if (boxes().legacy) {
+        <p class="mb-2 text-xs text-amber-200">{{ t('item.legacy') }}</p>
+      }
+      @if (boxes().omitted) {
+        <p class="mb-2 text-xs text-amber-200">
+          {{ t('item.omitted', { names: boxes().omitted }) }}
+        </p>
+      }
+      @if (boxes().measured) {
+        <p class="mb-2 text-xs text-slate-300">
+          {{ t('item.measured', { names: boxes().measured }) }}
+        </p>
+      }
       @let e = estimate();
       @switch (e.kind) {
         @case ('ok') {
@@ -177,6 +202,78 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
               <span class="text-xs text-slate-400">{{ t('card.eyring') }}</span>
             </p>
             <p class="mt-1 text-xs text-amber-200">{{ t('card.roomType.needed') }}</p>
+          }
+          @let base = baseline();
+          @if (fixes().length && base.kind === 'ok') {
+            <section
+              class="mt-3 space-y-2 rounded-lg border border-slate-700 bg-slate-900/60 p-3 text-xs"
+            >
+              <h3 class="font-semibold text-sm">{{ t('fix.title') }}</h3>
+              @for (f of fixes(); track f.option.key) {
+                @if (!active() || active() === f) {
+                  <div class="rounded bg-slate-800 p-2">
+                    @for (part of f.option.parts; track part.item.key) {
+                      <p class="font-medium">
+                        {{
+                          t('fix.area', {
+                            area: r2(part.area),
+                            name: t($any('fix.' + part.item.key)),
+                          })
+                        }}
+                      </p>
+                      @if (part.item.key === 'curtain') {
+                        <p class="text-slate-300">{{ t('fix.fabric') }}</p>
+                      }
+                    }
+                    @if (f.weakBass) {
+                      <p class="text-amber-200">{{ t('fix.bass') }}</p>
+                    }
+                    <div class="mt-2 flex flex-wrap items-center justify-between gap-1">
+                      <span class="tabular-nums text-sky-200">{{
+                        t('fix.preview', { before: r2(base.mid), after: r2(f.after.tMid) })
+                      }}</span>
+                      <button
+                        type="button"
+                        class="btn"
+                        (click)="selected.set(active() ? '' : f.option.key)"
+                      >
+                        {{ t(active() ? 'fix.undo' : 'fix.try') }}
+                      </button>
+                    </div>
+                    @if (active()) {
+                      <table class="mt-2 w-full text-right tabular-nums">
+                        <thead>
+                          <tr>
+                            <th>{{ t('card.col.hz') }}</th>
+                            <th>{{ t('fix.before') }}</th>
+                            <th>{{ t('fix.after') }}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (hz of bands; track hz; let i = $index) {
+                            <tr [class.text-amber-200]="outBands().has(i)">
+                              <td>{{ hz }}</td>
+                              <td>{{ t('card.seconds', { t: r2(base.eyring[i]) }) }}</td>
+                              <td>{{ t('card.seconds', { t: r2(e.eyring[i]) }) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    }
+                    <details class="mt-1 text-slate-400">
+                      <summary class="cursor-pointer">{{ t('fix.sources') }}</summary>
+                      @for (part of f.option.parts; track part.item.key) {
+                        <p class="mt-1">
+                          {{ part.item.material.mounting }} · {{ part.item.citation }}
+                        </p>
+                      }
+                    </details>
+                  </div>
+                }
+              }
+              <p class="text-amber-200">{{ t('fix.unchecked') }}</p>
+              <p class="text-slate-400">{{ t('fix.note') }}</p>
+            </section>
           }
           <button
             class="mt-2 block text-xs text-sky-400 hover:underline"
@@ -271,7 +368,7 @@ export class ReverbCardComponent {
     return TARGETS.markets[m] ? m : 'default';
   });
 
-  protected readonly estimate = computed<Estimate>(() => {
+  protected readonly baseline = computed<Estimate>(() => {
     if (!this.materials.loaded()) return { kind: 'loading' };
     const byId = this.materials.byId();
     const doc = this.store.room();
@@ -292,6 +389,7 @@ export class ReverbCardComponent {
       const t = a.result;
       return {
         kind: 'ok',
+        analysis: a,
         volume: t.volume,
         sabine: t.sabine,
         eyring: t.eyring,
@@ -305,6 +403,54 @@ export class ReverbCardComponent {
     }
   });
 
+  protected readonly boxes = computed(() => {
+    const boxes = this.store.room().furniture;
+    return {
+      legacy: boxes.some((f) => !f.furnishingType),
+      omitted: boxes
+        .filter((f) => f.furnishingType && !f.rating)
+        .map((f) => f.name)
+        .join(', '),
+      measured: boxes
+        .filter((f) => f.rating)
+        .map((f) => f.name)
+        .join(', '),
+    };
+  });
+  protected readonly fixes = computed(() => {
+    const e = this.baseline(),
+      type = this.roomType();
+    if (!FEATURES.treatmentPreviews || e.kind !== 'ok' || !type) return [];
+    const entry = targetFor(type, this.market());
+    return entry
+      ? treatmentPreviews(this.store.room(), e.analysis.input, resolveTarget(entry, e.volume))
+      : [];
+  });
+  protected readonly selected = linkedSignal(() => {
+    this.fixes();
+    return '';
+  });
+  protected readonly active = computed(() =>
+    this.fixes().find((f) => f.option.key === this.selected()),
+  );
+  protected readonly estimate = computed<Estimate>(() => {
+    const e = this.baseline(),
+      f = this.active();
+    if (e.kind !== 'ok' || !f) return e;
+    const { eyring, sabine, meanAbsorption } = f.result;
+    const schroederHz = schroederFrequency(eyring, e.volume);
+    const facts = { ...e.analysis.facts, surfaces: f.room.surfaces, meanAbsorption, schroederHz };
+    const warnings = inputWarnings(facts);
+    return {
+      ...e,
+      analysis: { facts, warnings, result: f.result, input: f.room },
+      eyring,
+      sabine,
+      mid: f.after.tMid,
+      schroederHz,
+      warnings: warnings.filter((w) => w.code !== 'model.low_frequency'),
+    };
+  });
   protected readonly outBands = computed(
     () => new Set(this.view()?.verdict.bands.map((b) => b.band) ?? []),
   );

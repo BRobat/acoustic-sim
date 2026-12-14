@@ -37,7 +37,14 @@ export function reverbInputFromDoc(
   for (const x of allOpenings(doc))
     openingsByWall.set(x.wall.id, [...(openingsByWall.get(x.wall.id) ?? []), x]);
 
+  // Legacy boxes keep their old surface model until the designer assigns a type.
+  const typed = doc.furniture.filter((f) => f.furnishingType);
+  const typedIds = new Set(typed.map((f) => f.id));
+  const objects = typed.flatMap((f) =>
+    f.rating ? [{ id: f.id, count: 1, absorptionArea: f.rating.absorptionArea }] : [],
+  );
   const surfaces: AbsorbingSurface[] = shape.surfaces.flatMap((s) => {
+    if (s.boxOf && typedIds.has(s.boxOf)) return [];
     const surface = { id: s.id, area: s.area, absorption: lookup(s.materialId) };
     const openings = openingsByWall.get(s.id);
     if (!openings) return [surface];
@@ -56,6 +63,7 @@ export function reverbInputFromDoc(
     ok: true,
     input: {
       volume: shape.volume,
+      objects,
       surfaces,
       airAttenuationPerMetre: airAttenuationPerBand({
         temperatureC: doc.environment.temperatureC,
