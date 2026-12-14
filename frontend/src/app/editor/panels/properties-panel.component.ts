@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { canMergePanels } from '../room-model';
 import { EditorStore } from '../editor.store';
 import { CornerPanelComponent } from './corner-panel.component';
@@ -26,6 +26,7 @@ import { SurfacePanelComponent } from './surface-panel.component';
   styleUrl: './properties-panel.component.css',
 })
 export class PropertiesPanelComponent {
+  readonly includeEstimate=input(true);
   protected readonly store = inject(EditorStore);
 
   protected readonly seamMergeable = computed(() => {

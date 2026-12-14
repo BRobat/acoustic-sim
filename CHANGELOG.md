@@ -4,6 +4,13 @@ Short notes per shippable step. Newest first.
 
 ## Unreleased
 
+### Designer demo
+
+- Open directly into a furnished 3D living room with original procedural furniture, oak flooring and shadows.
+- Use floating controls for room editing, treatment comparisons and PDF export.
+- Save edits under `acoustics.showcase.v1` and preserve earlier rooms under `acoustics.demo.v1`.
+- Flag unrated furniture in the viewport. The acoustic model and coefficient library are unchanged.
+
 ### Treatment previews in the 3D room
 
 - Choose a treatment below the model to see the estimated time, target and covered surfaces together.

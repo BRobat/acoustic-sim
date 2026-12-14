@@ -24,6 +24,11 @@ insulation between flats or neighbour noise.
 
 The demo needs no backend at all: start the frontend and open <http://localhost:4200/demo>.
 
+The demo opens a furnished living room or your last local edit. Select a treatment below the model
+to compare estimates. Open **Acoustics & PDF** for the calculation and report. Under **Edit room**,
+you can build a custom room or restore a room saved by the earlier demo in the same browser.
+Unrated furniture is excluded from the estimate.
+
 ```bash
 cd frontend && npm ci && npm start
 ```

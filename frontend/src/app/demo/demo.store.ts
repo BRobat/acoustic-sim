@@ -31,7 +31,7 @@ export const DEFAULT_DEMO_FORM: DemoForm = {
   ],
 };
 
-const KEY = 'acoustics.demo.v1';
+const KEY = 'acoustics.showcase.v1';
 
 /**
  * State of the demo page (no sign-in). Saved in this browser only (localStorage); never sent anywhere. Storage may be
@@ -39,6 +39,7 @@ const KEY = 'acoustics.demo.v1';
  */
 @Injectable({ providedIn: 'root' })
 export class DemoStore {
+  readonly previous = read('acoustics.demo.v1');
   readonly step = signal<DemoStep>('describe');
   readonly form = signal<DemoForm>(DEFAULT_DEMO_FORM);
   /** The reviewed room, as last edited. */
@@ -105,9 +106,9 @@ export class DemoStore {
   }
 }
 
-function read(): Saved | null {
+function read(key = KEY): Saved | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(key);
     const v = raw ? (JSON.parse(raw) as Saved) : null;
     return v?.version === 1 && v.form ? v : null;
   } catch {

@@ -1,3 +1,5 @@
+import { livingRoom, livingForm } from './living-room';
+import { ReverbCardComponent } from '../editor/panels/reverb-card.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,14 +24,14 @@ import { I18nService } from '../i18n/i18n.service';
 import { BUILT_IN } from '../core/api/built-in-materials';
 
 /**
- * The demo (no sign-in): describe a room in a few fields, then review the model the app built, correct it, and see
- * the estimate update live. Everything stays in this browser.
+ * Open the last local model or a furnished example. Custom room setup is optional.
  */
 @Component({
   selector: 'app-demo-page',
-  imports: [RouterLink, ViewportComponent, PropertiesPanelComponent],
+  imports: [ReverbCardComponent, RouterLink, ViewportComponent, PropertiesPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex h-screen flex-col', '(document:keydown)': 'onKey($event)' },
+  styleUrl: './demo-page.component.css',
   templateUrl: './demo-page.component.html',
 })
 export class DemoPageComponent {
@@ -51,14 +53,38 @@ export class DemoPageComponent {
   protected readonly windowMaterials = this.byCategory('Glazing');
   protected readonly doorMaterials = this.byCategory('Wall');
 
+  protected readonly menu = signal<'room' | 'report' | null>(null);
+  protected close() {
+    this.menu.set(null);
+    this.editor.select(null);
+  }
+  protected open(menu: 'room' | 'report') {
+    this.close();
+    this.menu.set(menu);
+  }
+  protected readonly omitted = computed(() =>
+    this.editor.room().furniture.some((f) => f.furnishingType && !f.rating),
+  );
+  protected example(previous = false) {
+    const old = previous ? this.demo.previous : null;
+    const doc = old?.doc ?? livingRoom(),
+      form = old?.form ?? livingForm;
+    this.close();
+    this.demo.updateForm(form);
+    this.demo.review(doc);
+    this.editor.reset(doc, { name: this.i18n.t('demo.roomName'), roomType: form.roomType });
+    this.viewport()?.frameRoom();
+  }
   constructor() {
     this.materials.useLibrary();
     const doc = this.demo.doc();
-    if (this.demo.step() === 'review' && doc)
+    if (doc) {
+      this.demo.review(doc);
       this.editor.reset(doc, {
         name: this.i18n.t('demo.roomName'),
         roomType: this.demo.form().roomType,
       });
+    } else this.example();
     // Keep every edit made in the review step, including a room type changed on the estimate card.
     effect(() => this.demo.keep(this.editor.room()));
     effect(() => {
@@ -108,14 +134,20 @@ export class DemoPageComponent {
     this.demo.review(result);
   }
 
+  protected resume() {
+    const doc = this.demo.doc();
+    if (doc) this.demo.review(doc);
+    else this.example();
+  }
   protected backToForm(): void {
+    this.close();
     if (this.editor.past().length && !confirm(this.i18n.t('demo.confirm.backToForm'))) return;
     this.demo.backToForm();
   }
 
-  protected startOver(): void {
+  protected startOver(previous = false): void {
     if (!confirm(this.i18n.t('demo.confirm.startOver'))) return;
-    this.demo.startOver();
+    this.example(previous);
     this.error.set(null);
   }
 
@@ -140,7 +172,7 @@ export class DemoPageComponent {
       e.preventDefault();
       this.editor.redo();
     } else if (!mod && key === 'escape') {
-      if (!this.viewport()?.cancelDrag()) this.editor.select(null);
+      if (!this.viewport()?.cancelDrag()) this.close();
     } else if (!mod && key === 'f') {
       this.viewport()?.frameRoom();
     }

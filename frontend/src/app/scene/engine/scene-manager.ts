@@ -65,10 +65,13 @@ export class SceneManager {
     probe: new Set(),
   };
 
+  private readonly sky=new HemisphereLight(0xffffff,0x334155,1.6);
+  private readonly sun=new DirectionalLight(0xffffff,1.4);
+  private showcase=false;
   constructor() {
     this.scene.background = new Color(0x0f172a);
-    this.scene.add(new HemisphereLight(0xffffff, 0x334155, 1.6));
-    const sun = new DirectionalLight(0xffffff, 1.4);
+    this.scene.add(this.sky);
+    const sun = this.sun;
     sun.position.set(6, 12, 8);
     this.scene.add(sun);
     this.grid.position.y = -0.01;
@@ -85,9 +88,22 @@ export class SceneManager {
 
   // --- Lifecycle ---
 
-  attach(canvas: HTMLCanvasElement, port: EditorPort): void {
+  attach(canvas: HTMLCanvasElement, port: EditorPort, showcase=false): void {
     this.detach();
     const renderer = new WebGLRenderer({ canvas, antialias: true });
+    this.showcase=showcase;
+    this.grid.visible=!showcase;
+    this.scene.background=new Color(showcase?0xecebe6:0x0f172a);
+    this.sky.groundColor.set(showcase?0xd4c4ae:0x334155);
+    this.sky.intensity=showcase?1.95:1.6;
+    this.sun.intensity=showcase?1.75:1.4;
+    this.sun.position.set(6,showcase?9:12,showcase?-3:8);
+    this.sun.castShadow=renderer.shadowMap.enabled=showcase;
+    this.sun.shadow.mapSize.set(1024,1024);
+    this.sun.shadow.normalBias=.014;
+    this.sun.shadow.radius=4;
+    Object.assign(this.sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8});
+    this.sun.shadow.camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer = renderer;
 
@@ -190,8 +206,8 @@ export class SceneManager {
     const box = bounds(doc.vertices);
     const centre = new Vector3((box.minX + box.maxX) / 2, doc.height / 2, (box.minZ + box.maxZ) / 2);
     const size = Math.max(box.maxX - box.minX, box.maxZ - box.minZ, doc.height);
-    const dist = (size / 2 / Math.tan((this.camera.fov * Math.PI) / 360)) * 1.8;
-    const dir = new Vector3(0.35, 0.75, 1).normalize();
+    const dist = (size / 2 / Math.tan((this.camera.fov * Math.PI) / 360)) * (this.showcase?1.57:1.8);
+    const dir = new Vector3(this.showcase ? 0.62 : 0.35, this.showcase ? 0.69 : 0.75, 1).normalize();
     this.camera.position.copy(centre).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.01, dist / 200);
     this.camera.far = dist * 20;
@@ -283,7 +299,7 @@ export class SceneManager {
       if (changed || !last || doc.walls !== last.walls || doc.vertices !== last.vertices || doc.holes !== last.holes || doc.height !== last.height ||
           doc.floor !== last.floor || doc.ceiling !== last.ceiling || doc.furniture !== last.furniture ||
           v.materials !== this.lastMaterials) {
-        this.roomLayer.build(doc, v.materialColour, v.coverage);
+        this.roomLayer.build(doc, v.materialColour, v.coverage,this.showcase);
         this.lastCoverage=v.coverage;
       }
       this.objectsLayer.update(doc);
@@ -308,7 +324,7 @@ export class SceneManager {
       selectedIds: new Set(sel?.kind === 'furniture' ? selectedIds(sel) : []),
       showCeiling: v.showCeiling,
       faded: v.mode === 'results',
-      showCorners: editable,
+      showCorners: editable && (!this.showcase || sel?.kind==='corner'||sel?.kind==='wall'),
     });
     this.roomLayer.updateCutaway(this.camera.position);
     this.objectsLayer.applyStyle(style);

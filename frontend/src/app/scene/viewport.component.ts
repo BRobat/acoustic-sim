@@ -8,6 +8,7 @@ import {
   ElementRef,
   afterNextRender,
   inject,
+  input,
   viewChild,
 } from '@angular/core';
 import { ResultsSync } from './results-sync';
@@ -23,6 +24,7 @@ import { SceneService } from './scene.service';
   styleUrl: './viewport.component.css',
 })
 export class ViewportComponent {
+  readonly showcase = input(false);
   protected readonly preview = inject(TreatmentPreviewService);
   protected readonly t = inject(I18nService).t;
   protected label(key: string) {
@@ -42,7 +44,7 @@ export class ViewportComponent {
     if (FEATURES.detailedSimulation) inject(ResultsSync);
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
-      this.scene.attach(this.canvas().nativeElement);
+      this.scene.attach(this.canvas().nativeElement, this.showcase());
       destroyRef.onDestroy(() => this.scene.detach());
     });
   }

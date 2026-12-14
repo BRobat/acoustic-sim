@@ -58,8 +58,8 @@ export class SceneService {
     this.manager.on('probe', (p) => this.probe.set(p));
   }
 
-  attach(canvas: HTMLCanvasElement): void {
-    this.zone.runOutsideAngular(() => this.manager.attach(canvas, this.port));
+  attach(canvas: HTMLCanvasElement,showcase=false): void {
+    this.zone.runOutsideAngular(() => this.manager.attach(canvas, this.port,showcase));
     this.viewEffect?.destroy();
     this.viewEffect = effect(
       () => {

@@ -4,7 +4,7 @@
 @if (fixes.length) {
   @let v = active?.after ?? fixes[0].before;
   <div class="summary" aria-live="polite">
-    <div>{{ t('model.rt') }}</div>
+    <div>{{ t('studio.echo') }} · {{ t('model.rt') }} (RT60)</div>
     <div class="status" [class.good]="!v.offBy.seconds">
       {{ label(v.level) }}
     </div>

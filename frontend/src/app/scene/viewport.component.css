@@ -124,3 +124,46 @@ canvas:has(~ .dock) {
     height: calc(100% - 90px);
   }
 }
+:host-context(.studio) .summary,
+:host-context(.studio) .choices {
+  background: #fffefaee;
+  color: #33433e;
+  box-shadow: 0 7px 28px #46321f16;
+  border: 1px solid white;
+}
+:host-context(.studio) .summary {
+  top: 88px;
+}
+:host-context(.studio) .value,
+:host-context(.studio) strong {
+  color: #193c35;
+}
+:host-context(.studio) .value span,
+:host-context(.studio) button span {
+  color: #52635d;
+}
+:host-context(.studio) .status {
+  color: #aa451c;
+}
+:host-context(.studio) .good,
+:host-context(.studio) b {
+  color: #13685b;
+}
+:host-context(.studio) button:hover {
+  background: #eef1ed;
+}
+:host-context(.studio) button[aria-pressed='true'] {
+  background: #dceee6;
+  border-color: #76aa95;
+}
+:host-context(.studio) .caption {
+  background: #ecebe6dd;
+  color: #43504d;
+}
+:host-context(.studio) canvas {
+  top: 70px;
+  height: calc(100% - 75px);
+}
+:host-context(.studio) canvas:has(~ .dock) {
+  height: calc(100% - 205px);
+}

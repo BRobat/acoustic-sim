@@ -1,4 +1,4 @@
-<app-reverb-card />
+@if(includeEstimate()){<app-reverb-card />}
 @let sel = store.selection();
 @if (sel) {
   <div class="flex items-center justify-between border-b border-slate-700/70 px-4 py-2">
