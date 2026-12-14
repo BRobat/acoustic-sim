@@ -33,6 +33,7 @@ export interface EditorPort {
 
 /** Everything the editor view draws from. Pushed by the facade whenever any of it changes. */
 export interface EditorView {
+  coverage?: readonly {id:string; area:number}[];
   room: RoomDoc;
   /** Identity of the material list: a new value rebuilds the room's colours. */
   materials: unknown;

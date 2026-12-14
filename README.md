@@ -43,8 +43,8 @@ cd backend && dotnet test   # the API tests need Docker (Testcontainers starts P
 
 ## Trying acoustic treatments
 
-Choose a room type in the demo or editor. Under **Try a change**, preview a suggested treatment to compare
-the verdict and six octave bands. **Undo preview** returns to the current room. Changes to the room also reset
+Choose a room type in the demo or editor. Choose a treatment below the 3D model to compare
+the verdict and six octave bands. **Original** returns to the current room. Changes to the room also reset
 the preview. Suggestions are temporary and depend on the target and available surfaces. Check installation
 conditions and physical fit separately.
 
@@ -55,8 +55,8 @@ is flagged and excluded from absorption. Unassigned boxes retain the original su
 ## Downloading a client report
 
 In the demo or editor, select a room type and choose **Download PDF** on the estimate card.
-For a comparison, select **Preview** on a treatment first. The download includes the current
-design and the proposal. **Undo preview** returns to the current design alone. Fix any blocking
+For a comparison, choose a treatment below the model first. The download includes the current
+design and the proposal. **Original** returns to the current design alone. Fix any blocking
 geometry issues or missing materials before exporting.
 
 The browser builds one A4 page locally using jsPDF and the bundled Lato fonts

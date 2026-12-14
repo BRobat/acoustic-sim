@@ -1,3 +1,5 @@
+import { TreatmentPreviewService } from '../editor/treatment-preview.service';
+import { I18nService, MessageKey } from '../i18n/i18n.service';
 import { FEATURES } from '../core/features';
 import {
   ChangeDetectionStrategy,
@@ -21,6 +23,17 @@ import { SceneService } from './scene.service';
   styleUrl: './viewport.component.css',
 })
 export class ViewportComponent {
+  protected readonly preview = inject(TreatmentPreviewService);
+  protected readonly t = inject(I18nService).t;
+  protected label(key: string) {
+    return this.t(('model.' + key) as MessageKey);
+  }
+  protected seconds(n: number) {
+    return this.t('card.seconds', { t: Math.round(n * 100) / 100 });
+  }
+  protected area(n: number) {
+    return this.t('model.area', { area: Math.round(n * 100) / 100 });
+  }
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly scene = inject(SceneService);
 

@@ -4,6 +4,14 @@ Short notes per shippable step. Newest first.
 
 ## Unreleased
 
+### Treatment previews in the 3D room
+
+- Choose a treatment below the model to see the estimated time, target and covered surfaces together.
+  Select Original to reset. The sidebar, PDF and model share the same selection.
+- Rugs follow the floor, curtains cover the selected window area and panels spread across walls with the
+  same finish. Placement is illustrative. Check fit, furniture clearance and mounting separately.
+
+
 ### Step 5 · Client PDF
 
 - Added **Download PDF** to the shared estimate card for valid rooms with a selected room type.

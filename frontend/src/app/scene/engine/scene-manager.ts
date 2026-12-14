@@ -56,6 +56,7 @@ export class SceneManager {
   private view: EditorView | null = null;
   private hover: string | null = null;
   private lastRoom: EditorView['room'] | null = null;
+  private lastCoverage: EditorView['coverage'];
   private lastMaterials: unknown = null;
   private framed = false;
 
@@ -111,11 +112,10 @@ export class SceneManager {
 
     this.interaction = new SceneInteraction(canvas, this, port);
 
-    const host = canvas.parentElement ?? canvas;
     this.resizeObserver = new ResizeObserver(([entry]) =>
       this.resize(entry.contentRect.width, entry.contentRect.height),
     );
-    this.resizeObserver.observe(host);
+    this.resizeObserver.observe(canvas);
 
     this.sync();
     this.requestRender();
@@ -190,7 +190,7 @@ export class SceneManager {
     const box = bounds(doc.vertices);
     const centre = new Vector3((box.minX + box.maxX) / 2, doc.height / 2, (box.minZ + box.maxZ) / 2);
     const size = Math.max(box.maxX - box.minX, box.maxZ - box.minZ, doc.height);
-    const dist = (size / 2 / Math.tan((this.camera.fov * Math.PI) / 360)) * 1.6;
+    const dist = (size / 2 / Math.tan((this.camera.fov * Math.PI) / 360)) * 1.8;
     const dir = new Vector3(0.35, 0.75, 1).normalize();
     this.camera.position.copy(centre).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.01, dist / 200);
@@ -278,11 +278,13 @@ export class SceneManager {
     if (!v || !this.renderer) return;
     const doc = v.room;
     const last = this.lastRoom;
-    if (doc !== last || v.materials !== this.lastMaterials) {
-      if (!last || doc.walls !== last.walls || doc.vertices !== last.vertices || doc.holes !== last.holes || doc.height !== last.height ||
+    const changed = v.coverage !== this.lastCoverage;
+    if (changed || doc !== last || v.materials !== this.lastMaterials) {
+      if (changed || !last || doc.walls !== last.walls || doc.vertices !== last.vertices || doc.holes !== last.holes || doc.height !== last.height ||
           doc.floor !== last.floor || doc.ceiling !== last.ceiling || doc.furniture !== last.furniture ||
           v.materials !== this.lastMaterials) {
-        this.roomLayer.build(doc, v.materialColour);
+        this.roomLayer.build(doc, v.materialColour, v.coverage);
+        this.lastCoverage=v.coverage;
       }
       this.objectsLayer.update(doc);
       this.lastRoom = doc;

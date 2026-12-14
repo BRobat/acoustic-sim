@@ -1,3 +1,4 @@
+import {TreatmentPreviewService} from '../editor/treatment-preview.service';
 import { FEATURES } from '../core/features';
 import { EffectRef, Injectable, Injector, NgZone, effect, inject, signal } from '@angular/core';
 import { MaterialsStore } from '../core/materials.store';
@@ -16,6 +17,7 @@ import type { AnimationView, EditorPort, HeatmapView, ProbePoint } from './engin
 export class SceneService {
   private readonly zone = inject(NgZone);
   private readonly injector = inject(Injector);
+  private readonly previews=inject(TreatmentPreviewService);
   private readonly editor = inject(EditorStore);
   private readonly materials = inject(MaterialsStore);
   private readonly settings = inject(SettingsService);
@@ -63,6 +65,7 @@ export class SceneService {
       () => {
         const view = {
           room: this.editor.room(),
+          coverage:this.editor.mode()==="edit"?this.previews.coverage():undefined,
           materials: this.materials.materials(),
           materialColour: (id: string) => this.materials.colour(id),
           selection: this.editor.selection(),

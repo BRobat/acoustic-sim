@@ -1,15 +1,7 @@
 import { clientReport } from '../../report/client-report';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-  linkedSignal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   BAND_CENTERS_HZ,
-  InputWarning,
   ROOM_TYPE_IDS,
   RoomTypeId,
   TARGETS,
@@ -17,7 +9,6 @@ import {
   VerdictLevel,
   isRoomTypeId,
   marketIds,
-  midValue,
   resolveTarget,
   roomVerdict,
   targetFor,
@@ -26,29 +17,12 @@ import {
   schroederFrequency,
 } from '../../acoustics';
 import { FEATURES } from '../../core/features';
-import { treatmentPreviews } from '../../acoustics/furnishings';
-import { RoomAnalysis, analyseRoomDoc } from '../../acoustics/from-room-doc';
-import { MaterialsStore } from '../../core/materials.store';
 import { SettingsService } from '../../core/settings/settings.service';
 import { I18nService } from '../../i18n/i18n.service';
 import { EditorStore } from '../editor.store';
 import { RoomSessionService } from '../room-session.service';
 
-type Estimate =
-  | {
-      kind: 'ok';
-      analysis: RoomAnalysis;
-      volume: number;
-      sabine: number[];
-      eyring: number[];
-      mid: number;
-      schroederHz: number;
-      warnings: InputWarning[];
-    }
-  | { kind: 'invalid'; messages: string[] }
-  | { kind: 'missing'; names: string[] }
-  | { kind: 'error'; message: string }
-  | { kind: 'loading' };
+import { TreatmentPreviewService, type Estimate } from '../treatment-preview.service';
 
 /** Everything the verdict block shows, already turned into text. */
 interface VerdictView {
@@ -149,64 +123,69 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
               {{ v.headline }}
             </p>
             <p class="mt-1 text-sm">{{ v.summary }}</p>
-            @if (v.fix) {
-              <p class="mt-1 text-sm text-slate-300">{{ v.fix }}</p>
-            }
-            @if (v.bandLines.length) {
-              <p class="mt-2 text-xs text-slate-400">{{ t('card.bandsOut') }}</p>
-              <ul class="mt-0.5 list-disc space-y-0.5 pl-4 text-xs text-slate-300">
-                @for (line of v.bandLines; track $index) {
-                  <li>{{ line }}</li>
-                }
-              </ul>
-            }
-            <p class="mt-2 text-xs text-slate-400">
-              {{ v.basis }}
-              @if (v.unchecked) {
-                {{ t('verdict.unchecked') }}
+            <details class="mt-2">
+              <summary class="cursor-pointer text-sm text-sky-300">
+                {{ t('model.details') }}
+              </summary>
+              @if (v.fix) {
+                <p class="mt-1 text-sm text-slate-300">{{ v.fix }}</p>
               }
-            </p>
-            @for (n of v.notes; track $index) {
-              <p class="mt-1 text-xs text-amber-200">ℹ {{ n }}</p>
-            }
-            <button
-              class="mt-1 text-xs text-sky-400 hover:underline"
-              (click)="showSource.set(!showSource())"
-            >
-              {{ showSource() ? t('card.hideSource') : t('card.showSource') }}
-            </button>
-            @if (showSource()) {
-              <div
-                class="mt-1 space-y-2 rounded border border-slate-700 p-2 text-xs text-slate-300"
+              @if (v.bandLines.length) {
+                <p class="mt-2 text-xs text-slate-400">{{ t('card.bandsOut') }}</p>
+                <ul class="mt-0.5 list-disc space-y-0.5 pl-4 text-xs text-slate-300">
+                  @for (line of v.bandLines; track $index) {
+                    <li>{{ line }}</li>
+                  }
+                </ul>
+              }
+              <p class="mt-2 text-xs text-slate-400">
+                {{ v.basis }}
+                @if (v.unchecked) {
+                  {{ t('verdict.unchecked') }}
+                }
+              </p>
+              @for (n of v.notes; track $index) {
+                <p class="mt-1 text-xs text-amber-200">ℹ {{ n }}</p>
+              }
+              <button
+                class="mt-1 text-xs text-sky-400 hover:underline"
+                (click)="showSource.set(!showSource())"
               >
-                <p>{{ v.rationale }}</p>
-                @for (s of v.sources; track $index) {
-                  <div>
-                    <p class="text-slate-200">{{ s.citation }}</p>
-                    <p class="text-slate-400">“{{ s.item }}”</p>
-                    <p class="text-slate-500">{{ t('card.coversLabel') }} {{ s.covers }}</p>
-                  </div>
-                }
-                @if (v.pending) {
-                  <p class="text-slate-400">{{ v.pending }}</p>
-                }
-                @if (markets.length > 1) {
-                  <label class="block">
-                    <span class="field-label">{{ t('card.targetMarket') }}</span>
-                    <select
-                      class="input"
-                      (change)="settings.targetsMarket.set($any($event.target).value)"
-                    >
-                      @for (m of markets; track m) {
-                        <option [value]="m" [selected]="market() === m">
-                          {{ marketLabel(m) }}
-                        </option>
-                      }
-                    </select>
-                  </label>
-                }
-              </div>
-            }
+                {{ showSource() ? t('card.hideSource') : t('card.showSource') }}
+              </button>
+              @if (showSource()) {
+                <div
+                  class="mt-1 space-y-2 rounded border border-slate-700 p-2 text-xs text-slate-300"
+                >
+                  <p>{{ v.rationale }}</p>
+                  @for (s of v.sources; track $index) {
+                    <div>
+                      <p class="text-slate-200">{{ s.citation }}</p>
+                      <p class="text-slate-400">“{{ s.item }}”</p>
+                      <p class="text-slate-500">{{ t('card.coversLabel') }} {{ s.covers }}</p>
+                    </div>
+                  }
+                  @if (v.pending) {
+                    <p class="text-slate-400">{{ v.pending }}</p>
+                  }
+                  @if (markets.length > 1) {
+                    <label class="block">
+                      <span class="field-label">{{ t('card.targetMarket') }}</span>
+                      <select
+                        class="input"
+                        (change)="settings.targetsMarket.set($any($event.target).value)"
+                      >
+                        @for (m of markets; track m) {
+                          <option [value]="m" [selected]="market() === m">
+                            {{ marketLabel(m) }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
+                </div>
+              }
+            </details>
           } @else {
             <p class="text-sm">
               {{ t('card.tMid') }}
@@ -219,10 +198,10 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
           }
           @let base = baseline();
           @if (fixes().length && base.kind === 'ok') {
-            <section
-              class="mt-3 space-y-2 rounded-lg border border-slate-700 bg-slate-900/60 p-3 text-xs"
-            >
-              <h3 class="font-semibold text-sm">{{ t('fix.title') }}</h3>
+            <details class="mt-3 space-y-2 text-xs" [open]="!!active()">
+              <summary class="cursor-pointer text-sm text-sky-300">
+                {{ t('model.options') }}
+              </summary>
               @for (f of fixes(); track f.option.key) {
                 @if (!active() || active() === f) {
                   <div class="rounded bg-slate-800 p-2">
@@ -287,7 +266,7 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
               }
               <p class="text-amber-200">{{ t('fix.unchecked') }}</p>
               <p class="text-slate-400">{{ t('fix.note') }}</p>
-            </section>
+            </details>
           }
           <button
             class="mt-2 block text-xs text-sky-400 hover:underline"
@@ -361,7 +340,7 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
 export class ReverbCardComponent {
   private readonly store = inject(EditorStore);
   private readonly session = inject(RoomSessionService);
-  private readonly materials = inject(MaterialsStore);
+
   protected readonly settings = inject(SettingsService);
   protected readonly i18n = inject(I18nService);
 
@@ -376,47 +355,12 @@ export class ReverbCardComponent {
   protected readonly r2 = r2;
   protected readonly round = Math.round;
 
-  /** An unknown market saved in an older version falls back to the default. */
-  protected readonly market = computed(() => {
-    const m = this.settings.targetsMarket();
-    return TARGETS.markets[m] ? m : 'default';
-  });
-
-  protected readonly baseline = computed<Estimate>(() => {
-    if (!this.materials.loaded()) return { kind: 'loading' };
-    const byId = this.materials.byId();
-    const doc = this.store.room();
-    const blocking = this.store
-      .issues()
-      .filter((i) => i.blocking && i.code.startsWith('geometry.'));
-    if (blocking.length)
-      return { kind: 'invalid', messages: [...new Set(blocking.map((i) => i.message))] };
-    try {
-      const a = analyseRoomDoc(doc, (id) => byId.get(id)?.absorption);
-      if (!a.ok)
-        return {
-          kind: 'missing',
-          names: a.missingMaterialIds.map(
-            (id) => byId.get(id)?.name ?? this.i18n.t('card.unknownMaterial'),
-          ),
-        };
-      const t = a.result;
-      return {
-        kind: 'ok',
-        analysis: a,
-        volume: t.volume,
-        sabine: t.sabine,
-        eyring: t.eyring,
-        mid: midValue(t.eyring),
-        schroederHz: a.facts.schroederHz,
-        // The low-frequency note is shown next to the band table instead.
-        warnings: a.warnings.filter((w) => w.code !== 'model.low_frequency'),
-      };
-    } catch (err) {
-      return { kind: 'error', message: err instanceof Error ? err.message : String(err) };
-    }
-  });
-
+  private readonly treatments = inject(TreatmentPreviewService);
+  protected readonly market = this.treatments.market;
+  protected readonly baseline = this.treatments.baseline;
+  protected readonly fixes = this.treatments.fixes;
+  protected readonly selected = this.treatments.selected;
+  protected readonly active = this.treatments.active;
   protected readonly boxes = computed(() => {
     const boxes = this.store.room().furniture;
     return {
@@ -431,22 +375,6 @@ export class ReverbCardComponent {
         .join(', '),
     };
   });
-  protected readonly fixes = computed(() => {
-    const e = this.baseline(),
-      type = this.roomType();
-    if (!FEATURES.treatmentPreviews || e.kind !== 'ok' || !type) return [];
-    const entry = targetFor(type, this.market());
-    return entry
-      ? treatmentPreviews(this.store.room(), e.analysis.input, resolveTarget(entry, e.volume))
-      : [];
-  });
-  protected readonly selected = linkedSignal(() => {
-    this.fixes();
-    return '';
-  });
-  protected readonly active = computed(() =>
-    this.fixes().find((f) => f.option.key === this.selected()),
-  );
   protected readonly estimate = computed<Estimate>(() => {
     const e = this.baseline(),
       f = this.active();

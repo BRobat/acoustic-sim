@@ -1,3 +1,5 @@
+import {drape,treatmentMesh} from './treatment';
+import type {EditorView} from './scene-types';
 import {
   BoxGeometry,
   BufferGeometry,
@@ -155,6 +157,7 @@ function verticalGeometry(points: readonly Vec3[]): BufferGeometry {
 /** Renders walls, floor and ceiling panels, risers, seams and furniture from a RoomDoc (spec §4.2). */
 export class RoomLayer {
   readonly group = new Group();
+  private coverage=new Map<string,number>();
   private walls = new Map<string, WallEntry>();
   private panels: PanelEntry[] = [];
   private seams: SeamEntry[] = [];
@@ -170,8 +173,9 @@ export class RoomLayer {
   }
 
   /** Rebuilds all meshes; cheap with this few surfaces. */
-  build(doc: RoomDoc, colour: (materialId: string) => string): void {
+  build(doc: RoomDoc, colour: (materialId: string) => string, coverage:EditorView['coverage']=[]): void {
     this.clear();
+    this.coverage=new Map(coverage.map(c=>[c.id,c.area]));
     this.doc = doc;
     const shape = roomShape(doc);
     const c = boundsCentre(bounds(doc.vertices));
@@ -199,6 +203,13 @@ export class RoomLayer {
         mesh.add(outline);
       }
       this.group.add(mesh);
+      const area=this.coverage.get(s.id);
+      if(area && s.kind==='floor'&&!riser){
+        const rings=[s.polygon,...s.holes].map(r=>r.map(p=>new Vector2(p.x,p.z)));
+        const rug=treatmentMesh(geom,rings,area*Math.abs(s.normal.y),false);
+        rug.position.y=.012;
+        mesh.add(rug);
+      }
       this.panels.push({ mesh, id, tree: s.kind, outline });
     }
 
@@ -255,7 +266,24 @@ export class RoomLayer {
     // Windows and doors: thin panels just in front of the wall's room-side face (z = 0 in wall space), drawn in
     // their material's colour with a dark frame. They don't take picks: clicking one selects its wall.
     const inward = flipped ? 1 : -1;
+    const area=this.coverage.get(surface.id);
+    if(area){
+      const holes=openings.map(o=>{
+        const x=o.offset,y=o.sill-y0;
+        return [new Vector2(x,y),new Vector2(x+o.width,y),new Vector2(x+o.width,y+o.height),new Vector2(x,y+o.height)];
+      });
+      const panels=treatmentMesh(new ShapeGeometry(new Shape(outline2d)),[outline2d,...holes],area,true);
+      panels.position.z=inward*.006;
+      panels.name='treatment';
+      mesh.add(panels);
+    }
     for (const o of openings) {
+      const covered=this.coverage.get(o.id);
+      if(covered){
+        const curtain=drape(o,covered,y0,inward);
+        curtain.name='treatment';
+        mesh.add(curtain);
+      }
       const panel = new Mesh(
         new PlaneGeometry(o.width, o.height),
         new MeshStandardMaterial({ color: colourOf(o.materialId), roughness: o.kind === 'window' ? 0.2 : 0.7, side: DoubleSide }),
@@ -377,6 +405,7 @@ export class RoomLayer {
     const faded = this.style?.faded ?? false;
     for (const [id, w] of this.walls) {
       const cut = w.cutaway && w.normal.dot(dir) > CUTAWAY_THRESHOLD && id !== this.style?.selectedId;
+      for(const child of w.mesh.children)if(child.name==="treatment")child.visible=!cut;
       w.mesh.scale.y = cut ? Math.min(1, CUTAWAY_HEIGHT / w.height) : 1;
       const opacity = cut ? CUTAWAY_OPACITY : faded ? 0.5 : 1;
       w.mesh.material.transparent = opacity < 1;

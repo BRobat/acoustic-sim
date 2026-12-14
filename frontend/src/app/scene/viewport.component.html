@@ -1,1 +1,48 @@
 <canvas #canvas class="absolute inset-0 block h-full w-full touch-none outline-none"></canvas>
+@let fixes = preview.fixes();
+@let active = preview.active();
+@if (fixes.length) {
+  @let v = active?.after ?? fixes[0].before;
+  <div class="summary" aria-live="polite">
+    <div>{{ t('model.rt') }}</div>
+    <div class="status" [class.good]="!v.offBy.seconds">
+      {{ label(v.level) }}
+    </div>
+    <div class="value">
+      @if (active) {
+        <span>{{ seconds(active.before.tMid) }} → </span>
+      }
+      {{ seconds(v.tMid) }}
+    </div>
+    <div>
+      {{ t('model.target', { min: +v.target.min.toFixed(2), max: +v.target.max.toFixed(2) }) }}
+    </div>
+  </div>
+  <div class="dock" role="group" [attr.aria-label]="t('model.try')">
+    <div class="caption">{{ active ? t('model.layout') : t('app.help') }}</div>
+    <div class="choices">
+      <button type="button" [attr.aria-pressed]="!active" (click)="preview.selected.set('')">
+        <strong>{{ t('model.current') }}</strong>
+        <span>{{ seconds(fixes[0].before.tMid) }}</span>
+      </button>
+      @for (f of fixes; track f.option.key) {
+        <button
+          type="button"
+          [attr.aria-pressed]="active === f"
+          (click)="preview.selected.set(active === f ? '' : f.option.key)"
+        >
+          <strong>{{ label(f.option.key) }}</strong>
+          <span>
+            @for (part of f.option.parts; track part.item.key; let first = $first) {
+              @if (!first) {
+                +
+              }
+              {{ area(part.area) }}
+            }
+          </span>
+          <b>{{ seconds(f.after.tMid) }}</b>
+        </button>
+      }
+    </div>
+  </div>
+}

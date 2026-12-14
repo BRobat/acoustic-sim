@@ -1,0 +1,126 @@
+:host {
+  container-type: inline-size;
+}
+.summary,
+.choices {
+  background: #0b1528f7;
+  border: 1px solid #394962;
+  box-shadow: 0 6px 20px #0003;
+  border-radius: 14px;
+  color: #c5d3e6;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.summary {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  padding: 12px 17px;
+  pointer-events: none;
+}
+.status {
+  color: #ffcb83;
+  font-weight: 650;
+  font-size: 15px;
+}
+.status.good {
+  color: #5eead4;
+}
+.value {
+  font-size: 25px;
+  line-height: 1.35;
+  color: white;
+  font-weight: 650;
+}
+.value span {
+  font-size: 18px;
+  font-weight: 450;
+  color: #adc2d7;
+}
+.dock {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, 96%);
+}
+.caption {
+  margin: 0 auto 6px;
+  text-align: center;
+  background: #0b1528eb;
+  color: #cbd5e1;
+  border-radius: 8px;
+  padding: 4px 10px;
+  width: fit-content;
+  font-size: 12px;
+  pointer-events: none;
+}
+.choices {
+  display: flex;
+  padding: 5px;
+  gap: 4px;
+}
+button {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  place-content: center;
+  padding: 8px 3px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  line-height: 1.35;
+}
+button:hover {
+  background: #20324a;
+}
+button[aria-pressed='true'] {
+  background: #103947;
+  border-color: #59dfd4;
+}
+strong {
+  font-size: 14px;
+  color: #f8fafc;
+}
+b {
+  color: #75ebe0;
+}
+button span {
+  font-size: 12px;
+  margin: 2px 0;
+}
+@container (max-width:560px) {
+  .summary {
+    top: 6px;
+    left: 6px;
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+  .value,
+  .value span {
+    font-size: 15px;
+  }
+  .caption {
+    display: none;
+  }
+  strong,
+  button span {
+    font-size: 11px;
+  }
+  .choices {
+    gap: 0;
+    padding: 2px;
+  }
+  button {
+    padding: 4px 1px;
+  }
+}
+
+canvas:has(~ .dock) {
+  height: calc(100% - 112px);
+}
+@container (max-width:560px) {
+  canvas:has(~ .dock) {
+    height: calc(100% - 90px);
+  }
+}

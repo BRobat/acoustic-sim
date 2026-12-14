@@ -26,3 +26,22 @@ it('uses cited materials and covers the flat window area once, even in a combine
   );
   expect(f.result.totalSurfaceArea).toBeCloseTo(a.result.totalSurfaceArea, 9);
 });
+it('distributes panels across equal wall finishes without changing net absorption', () => {
+  const doc = quickRoomDoc(DEFAULT_DEMO_FORM);
+  if (isRejection(doc)) throw Error(doc.reason);
+  const a = analyseRoomDoc(doc, (id) => libraryMaterial(id)?.absorption);
+  if (!a.ok) throw Error('material');
+  const panel = treatmentPreviews(doc, a.input, resolveTarget(targetFor('living-room')!, 52)).find(
+    (f) => f.option.key === 'panel',
+  )!;
+  const part = panel.option.parts[0];
+  expect(part.changes).toHaveLength(4);
+  expect(part.changes.reduce((n, c) => n + (c.kind === 'cover' ? c.area : 0), 0)).toBeCloseTo(
+    part.area,
+    8,
+  );
+  expect(panel.result.absorptionArea[2] - a.result.absorptionArea[2]).toBeCloseTo(
+    part.area * (0.99 - 0.02),
+    8,
+  );
+});

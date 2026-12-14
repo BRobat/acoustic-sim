@@ -36,24 +36,36 @@ export function treatmentPreviews(doc: RoomDoc, input: ReverbInput, target: Reso
           (!item.requires || libraryMaterial(s.materialId)?.key === item.requires) &&
           s.materialId !== item.material.id,
       )
-      .map((s) => ({ id: s.id, area: net.get(s.id) ?? 0 }))
+      .map((s) => ({ id: s.id, materialId: s.materialId, area: net.get(s.id) ?? 0 }))
       .filter((s) => s.area > 0)
       .sort((a, b) => b.area - a.area);
     const available = patches.reduce((sum, s) => sum + s.area, 0);
     if (!available) continue;
+    // Spread panels across walls with the same substrate. Keep the amount
+    // replaced on each material identical to the largest-first allocation.
+    const panels = item.surface === 'wall';
+    const totals = new Map<string, number>();
+    const group = (p: (typeof patches)[number]) => (panels ? p.materialId : p.id);
+    for (const p of patches) totals.set(group(p), (totals.get(group(p)) ?? 0) + p.area);
     const make = (area: number): Part => {
       let remaining = area;
-      const changes: Change[] = [];
+      const used = new Map<string, number>();
       for (const p of patches) {
         if (remaining < 1e-9) break;
-        const used = Math.min(p.area, remaining);
-        changes.push({
-          kind: 'cover',
-          surfaceId: p.id,
-          area: used,
-          absorption: item.material.absorption,
-        });
-        remaining -= used;
+        const amount = Math.min(remaining, p.area);
+        used.set(group(p), (used.get(group(p)) ?? 0) + amount);
+        remaining -= amount;
+      }
+      const changes: Change[] = [];
+      for (const p of patches) {
+        const amount = used.get(group(p));
+        if (amount)
+          changes.push({
+            kind: 'cover',
+            surfaceId: p.id,
+            area: amount * (p.area / totals.get(group(p))!),
+            absorption: item.material.absorption,
+          });
       }
       return { item, area, changes };
     };
