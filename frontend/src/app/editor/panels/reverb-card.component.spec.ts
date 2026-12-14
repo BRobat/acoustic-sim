@@ -26,6 +26,7 @@ describe('ReverbCardComponent', () => {
   it('asks for the room type instead of guessing one', () => {
     const f = render();
     expect(text(f)).toContain('Choose the room type');
+    expect(text(f)).not.toContain('Download PDF');
     expect((f.nativeElement as HTMLElement).querySelector('[role=status]')).toBeNull();
     expect(text(f)).toContain('not certified acoustic compliance');
   });
@@ -39,6 +40,16 @@ describe('ReverbCardComponent', () => {
     expect(text(f)).toContain('Guidance value: no standard sets a reverberation requirement');
     expect(text(f)).toContain('Not yet checked against the printed source');
     expect(text(f)).toContain('not certified acoustic compliance');
+  });
+
+  it('only offers a report for a valid room with known materials', () => {
+    const store = TestBed.inject(EditorStore);
+    store.roomType.set('living-room');
+    const f = render();
+    expect(text(f)).toContain('Download PDF');
+    store.apply((doc) => ({ ...doc, floor: { id: 'floor', materialId: 'missing' } }));
+    f.detectChanges();
+    expect(text(f)).not.toContain('Download PDF');
   });
 
   it('previews six bands, undoes and clears stale previews on edits', () => {

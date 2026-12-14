@@ -3,6 +3,7 @@
  * Features are added here as they are built.
  */
 export interface FeatureFlags {
+  readonly clientPdf: boolean;
   readonly treatmentPreviews: boolean;
   /**
    * The detailed simulation (ray tracing and wave solver on the server, with heatmaps and animations). Hidden while
@@ -12,6 +13,7 @@ export interface FeatureFlags {
 }
 
 export const FEATURES: FeatureFlags = {
+  clientPdf: true,
   treatmentPreviews: true,
   detailedSimulation: false,
 };

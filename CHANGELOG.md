@@ -4,6 +4,15 @@ Short notes per shippable step. Newest first.
 
 ## Unreleased
 
+### Step 5 · Client PDF
+
+- Added **Download PDF** to the shared estimate card for valid rooms with a selected room type.
+  The one-page A4 report shows the plan, dimensions, room verdict, six Eyring estimates and their target ranges.
+- An active preview adds the proposed changes, installation notes and a comparison with the current design.
+  The report flags omitted furnishings, model limits and unverified data.
+- The browser loads jsPDF and the local Lato fonts on demand. Set `FEATURES.clientPdf` to false to hide export.
+
+
 ### Step 4 · Furnishing types and interactive treatment previews
 
 - The demo and editor rank up to three treatment options by remaining absorption deficit, octave deviations

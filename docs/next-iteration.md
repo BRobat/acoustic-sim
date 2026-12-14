@@ -1,7 +1,6 @@
-# Next iteration · Step 5 · One-page client PDF
+# Next iteration · Step 6 · Validate against measured rooms
 
-Read the README and changelog, then implement the PDF export below. Keep the report in the browser.
-Reuse the live analysis and verdict. Keep the model limits and source caveats visible.
+Read the README and changelog, then implement the validation harness below.
 
 ## Product in one paragraph
 
@@ -14,14 +13,15 @@ rooms, low-frequency modes or sound insulation between flats). Cheap to run (bro
 features later (keep features separable, no billing yet), English first and structured for Polish.
 
 Roadmap: 1 calculation core + cited materials (done) · 2 geometry review + warnings + demo (done) · 3 verdicts +
-room-type targets (done) · 4 treatment previews and furnishing types (done, object values pending) · **5 one-page PDF report** · 6 validation
-harness (reference rooms with measured RT60 + script reporting error per band) · 7 imports (DXF first, then OBJ).
+room-type targets (done) · 4 treatment previews and furnishing types (done, object values pending) · 5 one-page PDF report (done) · **6 validation
+harness (reference rooms with measured RT60 + script reporting error per band)** · 7 imports (DXF first, then OBJ).
 
 ## Where things are
 
 | What | Where |
 |---|---|
 | Calculation core (pure TS, no Angular) | `frontend/src/app/acoustics/`: `reverb.ts` (Sabine/Eyring, objects, contributions), `air.ts`, `surfaces.ts` (openings), `warnings.ts`, `targets.ts`, `verdict.ts`, `material-library.ts`, `estimator.ts` |
+| Client PDF | `frontend/src/app/report/client-report.ts` maps the live estimate and preview. `download.ts` draws a single A4 page. |
 | Treatment data and previews | `shared/furnishings/catalogue.json`, `acoustics/furnishings.ts`, `acoustics/fixes.ts` |
 | Object measurements and types | `editor/panels/furniture-panel.component.ts`, `editor/room-model/serialize.ts`, backend `Geometry/Furniture.cs` |
 | Room-type targets (cited, per market) | `shared/targets/room-types.json`, loaded by `acoustics/targets.ts` (`targetFor`, `resolveTarget`) |
@@ -69,15 +69,21 @@ If the Docker daemon is not running, start it in the background with `dockerd`, 
 `dotnet test tests/Acoustics.Api.Tests`. The solver tests take about 8 minutes. EF migrations:
 `dotnet tool restore`, then `dotnet ef migrations add <Name> --project src/Acoustics.Infrastructure --startup-project src/Acoustics.Api`.
 
-## Step 5 task
+## Step 6 task
 
-- Offer a one-page client PDF from the demo and editor. Keep export behind its own feature flag.
-- Show the room, dimensions, room type, target, verdict, mid-frequency estimate and six octave bands.
-  If a preview is active, distinguish the current design from the proposed changes, including areas and assumptions.
-- Reuse the calculation results and language settings. Include the design-guidance disclaimer, warnings,
-  unchecked sources and omitted items. Avoid exporting an apparently complete analysis when input is invalid.
-- Check page fit with long room names, a combined treatment, and a room without a preview.
-  Test the report data mapping, update the changelog and prepare the Step 6 validation handoff.
+- Collect reference rooms with traceable measured reverberation times and documented geometry, finishes,
+  furnishings, occupancy and measurement conditions. Keep these separate from the hand-calculated formula tests.
+- Run the same browser estimator against each room. Report measured and estimated seconds, signed differences
+  and absolute errors per octave band. Mark missing bands and unverified inputs explicitly.
+- Test the error calculations with synthetic fixtures. Clearly separate these from empirical results.
+  Document how to run the comparison and update the changelog and Step 7 handoff.
+
+## PDF review
+
+- Compare current and preview exports in the demo and editor. Check page fit with long names, warnings,
+  a combined treatment and Polish number formatting. Long titles are shortened to fit.
+- The report uses the larger of the two Schroeder frequencies for the caution about bass.
+  The plan is schematic. The proposed treatment areas do not imply a particular position.
 
 ## Step 4 limitations to preserve in reports
 

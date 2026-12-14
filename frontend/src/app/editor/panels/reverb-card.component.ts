@@ -1,3 +1,4 @@
+import { clientReport } from '../../report/client-report';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -126,6 +127,19 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
         <p class="mb-2 text-xs text-slate-300">
           {{ t('item.measured', { names: boxes().measured }) }}
         </p>
+      }
+      @if (pdfEnabled && view()) {
+        <button
+          class="btn mb-3 w-full"
+          type="button"
+          [disabled]="exporting()"
+          (click)="exportPdf()"
+        >
+          {{ t(exporting() ? 'pdf.wait' : 'pdf.download') }}
+        </button>
+        @if (exportError()) {
+          <p role="alert" class="mb-2 text-xs text-amber-200">{{ t('pdf.failed') }}</p>
+        }
       }
       @let e = estimate();
       @switch (e.kind) {
@@ -455,7 +469,7 @@ export class ReverbCardComponent {
     () => new Set(this.view()?.verdict.bands.map((b) => b.band) ?? []),
   );
 
-  private readonly view = computed(() => {
+  protected readonly view = computed(() => {
     const e = this.estimate();
     const type = this.roomType();
     if (e.kind !== 'ok' || !type) return null;
@@ -523,6 +537,38 @@ export class ReverbCardComponent {
     };
   });
 
+  protected readonly pdfEnabled = FEATURES.clientPdf;
+  protected readonly exporting = signal(false);
+  protected readonly exportError = signal(false);
+  protected async exportPdf() {
+    const base = this.baseline(),
+      shown = this.estimate(),
+      view = this.view();
+    if (!this.pdfEnabled || this.exporting() || !view || base.kind !== 'ok' || shown.kind !== 'ok')
+      return;
+    this.exporting.set(true);
+    this.exportError.set(false);
+    try {
+      const report = clientReport(
+        {
+          ...view,
+          name: this.store.roomName(),
+          doc: this.store.room(),
+          base: base.analysis,
+          shown: shown.analysis,
+          preview: this.active(),
+          pending: !!this.verdict()?.pending,
+        },
+        this.i18n,
+      );
+      const { download } = await import('../../report/download');
+      await download(report);
+    } catch {
+      this.exportError.set(true);
+    } finally {
+      this.exporting.set(false);
+    }
+  }
   protected setRoomType(id: string): void {
     if (isRoomTypeId(id)) void this.session.setRoomType(id as RoomTypeId);
   }

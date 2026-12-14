@@ -52,6 +52,17 @@ Select an individual furniture box to assign its type. If you have a test report
 equivalent absorption areas per item in m² from 125 Hz through 4 kHz. A typed item without a measurement
 is flagged and excluded from absorption. Unassigned boxes retain the original surface estimate.
 
+## Downloading a client report
+
+In the demo or editor, select a room type and choose **Download PDF** on the estimate card.
+For a comparison, select **Preview** on a treatment first. The download includes the current
+design and the proposal. **Undo preview** returns to the current design alone. Fix any blocking
+geometry issues or missing materials before exporting.
+
+The browser builds one A4 page locally using jsPDF and the bundled Lato fonts
+([SIL Open Font License](frontend/public/fonts/OFL.txt)). The room name and the names of unrated
+items can appear in the report. Review the PDF before sharing it with a client.
+
 ## Adding a material
 
 1. Add it to `shared/materials/library.json` with a `source` (reference key and the item's name in that source).
