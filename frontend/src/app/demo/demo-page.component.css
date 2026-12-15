@@ -1,4 +1,5 @@
 .studio {
+  --metric-width: 220px;
   position: relative;
   height: 100dvh;
   background: #ecebe6;
@@ -203,6 +204,7 @@
 .clarity {
   position: absolute;
   top: 224px;
+  width: var(--metric-width);
   left: 16px;
   border: 1px solid white;
   border-radius: 14px;
@@ -233,7 +235,6 @@
   color: #52635d;
 }
 .clarity div {
-  width: 218px;
   padding: 0 16px 12px;
   font-size: 12px;
 }
@@ -241,6 +242,9 @@
   margin-top: 5px;
 }
 @media (max-width: 560px) {
+  .studio {
+    --metric-width: min(184px, 100vw - 12px);
+  }
   .clarity {
     top: 186px;
     left: 6px;
@@ -270,8 +274,32 @@
   color: #984223;
 }
 @media (max-width: 560px) {
-  .clarity .recalculate {
-    width: 182px;
+  .clarity div {
     padding: 0 10px 8px;
+  }
+}
+.recalculate .calculating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #175c50;
+}
+.calculating::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid #c7ded7;
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .calculating::before {
+    animation: spin 0.8s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }

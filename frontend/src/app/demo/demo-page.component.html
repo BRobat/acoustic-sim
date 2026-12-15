@@ -77,7 +77,7 @@
               } @else if (!clarity.available()) {
                 <small>Recalculation needs the demo solver.</small>
               } @else if (clarity.busy()) {
-                <small>Calculating both channels…</small>
+                <small class="calculating">Calculating C80…</small>
                 <button (click)="clarity.cancel()">Cancel</button>
               } @else {
                 <button (click)="clarity.calculate()">Recalculate C80</button>

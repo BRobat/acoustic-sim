@@ -133,6 +133,7 @@ canvas:has(~ .dock) {
 }
 :host-context(.studio) .summary {
   top: 88px;
+  width: var(--metric-width);
 }
 :host-context(.studio) .value,
 :host-context(.studio) strong {
