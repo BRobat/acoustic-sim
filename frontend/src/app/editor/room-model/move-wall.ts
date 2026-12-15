@@ -1,3 +1,4 @@
+import { wallHitsFurniture } from './drag-contact';
 import {
   P2,
   dot,
@@ -233,6 +234,7 @@ function moveInLoop(start: RoomDoc, wallId: string, targetD: number, accept: Con
   for (let guard = 0; dir * (kEnd - k) >= 0 && guard < 100_000; guard++, k += dir) {
     const c = clean(k * step);
     const next = withWallAt(start, m, key, c);
+    if (wallHitsFurniture(best,next,m)) break;
     if (!stepIsValid(start, next, m)) {
       if (accept(next)) {
         best = next;
@@ -295,6 +297,7 @@ function moveWallGeneral(start: RoomDoc, m: number, targetD: number, accept: Con
     if (samePoint(a, prev.a) && samePoint(b, prev.b)) continue;
     prev = { a, b };
     const next = withWallEnds(start, m, a, b);
+    if (wallHitsFurniture(best,next,m)) break;
     if (!stepIsValid(start, next, m, true)) {
       if (accept(next)) {
         best = next;

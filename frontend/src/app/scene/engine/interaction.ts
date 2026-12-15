@@ -1,3 +1,4 @@
+import { dragFurniture } from '../../editor/room-model/drag-contact';
 import { Plane, Quaternion, Vector3 } from 'three';
 import {
   RoomDoc,
@@ -20,7 +21,6 @@ import {
   setPanelHeight,
   setPanelTilt,
   moveCorner,
-  moveFurnitureGroup,
   furnitureExtent,
   selectedIds,
   standingY,
@@ -428,16 +428,15 @@ export class SceneInteraction {
     const step = s.original.snapStep;
     const box = s.original.furniture.find((f) => f.id === s.id);
     if (!box) return;
-    let next: RoomDoc | ReturnType<typeof moveFurnitureGroup>;
-    if (s.alt) {
-      // Up and down: whole snap steps, never below the floor.
-      next = moveFurnitureGroup(s.original, s.ids, 0, 0, snap(p.y - s.offset.y, step));
-    } else {
-      const target = p.add(s.offset);
-      next = moveFurnitureGroup(s.original, s.ids, snap(target.x, step) - box.x, snap(target.z, step) - box.z);
-    }
-    if (isRejection(next)) return;
-    if (next !== s.original) s.moved = true;
+    const now = this.editor.room();
+    const current = now.furniture.find(f=>f.id===s.id);
+    if (!current) return;
+
+    const next = s.alt
+      ? dragFurniture(now,s.ids,0,0,(box.elevation??0)+snap(p.y-s.offset.y,step)-(current.elevation??0))
+      : dragFurniture(now,s.ids,snap(p.x+s.offset.x,step)-current.x,snap(p.z+s.offset.z,step)-current.z);
+    if(next===now) return;
+    s.moved = true;
     this.editor.preview(next);
   }
 
