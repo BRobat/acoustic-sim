@@ -10,7 +10,7 @@ export const routes: Routes = [
     loadComponent: () => import('./shell/login-page.component').then((m) => m.LoginPageComponent),
   },
   {
-    // The demo needs no account: everything runs and stays in the browser.
+    // The demo needs no account: only an explicit C80 recalculation needs the demo solver.
     path: 'demo',
     loadComponent: () => import('./demo/demo-page.component').then((m) => m.DemoPageComponent),
   },

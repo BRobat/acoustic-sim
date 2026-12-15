@@ -15,11 +15,19 @@ var materials = library.GetProperty("materials").EnumerateArray().ToDictionary(
     x => x.GetProperty("key").GetString()!,
     x => new MaterialProps(x.GetProperty("key").GetString()!, x.GetProperty("name").GetString()!,
         x.GetProperty("absorption").Deserialize<double[]>()!, x.GetProperty("scattering").GetDouble()));
+if (args.Contains("--serve"))
+{
+    var byId = library.GetProperty("materials").EnumerateArray().ToDictionary(
+        x => x.GetProperty("id").GetString()!, x => materials[x.GetProperty("key").GetString()!]);
+    byId["reflector"] = new("reflector", "Ideal reflector", new double[6], 0);
+    await DemoServer.Run(byId);
+    return;
+}
 const string wall = "plaster-on-masonry", wood = "plywood-panelling";
 bool living = args.Contains("--living");
 const double length = 5.6, height = 2.8;
 double width = living ? 4.4 : 4.8;
-const int rays = 100000;
+
 Vec3[] speakers = [new(1.35, 1, 0.72), new(4.25, 1, 0.72)];
 Vec3[] seats = [new(2.8, 1.15, 3.65), new(3.65, 1.15, 3.65)];
 Furniture console = new("console", "Media cabinet", wood, 2.8, 0.36, 1.95, 0.46, 0.52);
@@ -29,11 +37,11 @@ if (living)
 {
     // Treat unrated furnishings as reflective obstructions without assigning absorption ratings.
     materials["reflector"] = new("reflector", "Ideal reflector", new double[6], 0);
-    speakers = [new(4.83, 1, 1.18), new(4.92, 1, 3.56)];
+    speakers = [new(5.15, 1, 1.41), new(5.15, 1, 2.99)];
     seats = [new(2.02, 1.15, 0.68)];
     Furniture[] pair = [
-        new("speaker-left", "Left speaker", wood, 5.11, 1.18, 0.44, 0.42, 1.2, 90),
-        new("speaker-right", "Right speaker", wood, 5.20, 3.56, 0.44, 0.42, 1.2, 90)
+        new("speaker-left", "Left speaker", wood, 5.15, 1.10, 0.44, 0.42, 1.2, 0),
+        new("speaker-right", "Right speaker", wood, 5.15, 3.30, 0.44, 0.42, 1.2, 180)
     ];
     layouts = [pair, [
         new("sofa", "Sofa", "reflector", 0.66, 2.38, 2.68, 1, 0.9, -90),
@@ -78,10 +86,7 @@ foreach (var furniture in layouts)
                 ]
             };
         var room = RoomModel.Build(g, materials);
-        var settings = SettingsResolver.Resolve(SimulationPreset.Standard, null, g, room, new(1, 0.02, 64, 0), null).Settings
-            with
-        { RayCount = rays, IsmOrder = 2, IrLengthS = 2.5, HeatmapSpacingM = 2 };
-        var output = new GeometricSolver().Run(new SimulationInput(g, room, settings), new Progress<SolverProgress>(), default);
+        var output = DemoServer.Solve(g, room, default);
         var images = new ImageSources(g, room, g.Sources[0], 0);
         channels.Add(output.Metadata.Receivers.Select((r, i) =>
         {

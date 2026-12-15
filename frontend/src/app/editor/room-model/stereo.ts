@@ -100,13 +100,19 @@ function matches(doc: RoomDoc, index: number) {
 
 // Only move the previous untouched example. A moved or resized item, a
 // changed finish, or a custom shell keeps the user's existing arrangement.
-export function updateBaseLayout(doc: RoomDoc): RoomDoc {
-  const prior: Record<string, number[]> = {
-    'demo-table': [2.24, 2.36, -90],
-    'demo-armchair': [3.65, 3.35, 131],
-    'demo-speaker-left': [1.52, 0.62, 0],
-    'demo-speaker-right': [4.04, 0.62, 0],
-  };
+export function updateBaseLayout(doc: RoomDoc, revision = 1): RoomDoc {
+  const prior: Record<string, number[]> =
+    revision === 2
+      ? {
+          'demo-speaker-left': [5.11, 1.18, 90],
+          'demo-speaker-right': [5.2, 3.56, 90],
+        }
+      : {
+          'demo-table': [2.24, 2.36, -90],
+          'demo-armchair': [3.65, 3.35, 131],
+          'demo-speaker-left': [1.52, 0.62, 0],
+          'demo-speaker-right': [4.04, 0.62, 0],
+        };
   if (
     !Object.entries(prior).every(([id, [x, z, yaw]]) =>
       doc.furniture.some((f) => f.id === id && f.x === x && f.z === z && f.yawDeg === yaw),
@@ -161,9 +167,10 @@ export function stereoPaths(doc: RoomDoc, empty: boolean, treated: boolean, desi
     const f = doc.furniture.find((o) => o.id === original.id);
     if (!f) return [];
     const yaw = (f.yawDeg * Math.PI) / 180;
+    const offset = f.depth / 2 + 0.1;
     const source = {
-      x: f.x - (Math.sin(yaw) * f.depth * 2) / 3,
-      z: f.z + (Math.cos(yaw) * f.depth * 2) / 3,
+      x: f.x - Math.sin(yaw) * offset,
+      z: f.z + Math.cos(yaw) * offset,
       y: furnitureExtent(doc, f).bottom + f.height / 1.2,
     };
     const distance = Math.hypot(source.x - seat.x, source.z - seat.z, source.y - seat.y);

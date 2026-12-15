@@ -45,7 +45,7 @@
       }
     </nav>
     @if (!listening()) {
-      @let paths = comparison.paths();
+      @let paths = clarity.paths();
       @if (paths.length) {
         <section class="clarity">
           <button
@@ -64,11 +64,30 @@
               >
             }
             <small>{{
-              paths[0].c80 === null
-                ? 'Speaker distance · C80 unavailable'
-                : '1 kHz · Armchair position'
+              paths[0].c80 === null ? 'Layout changed · Distance only' : '1 kHz · Armchair position'
             }}</small>
           </button>
+          @if (paths[0].c80 === null) {
+            <div class="recalculate" aria-live="polite">
+              @if (!clarity.request()) {
+                <small
+                  >Check the room layout. C80 requires a valid flat room without columns or rated
+                  objects.</small
+                >
+              } @else if (!clarity.available()) {
+                <small>Recalculation needs the demo solver.</small>
+              } @else if (clarity.busy()) {
+                <small>Calculating both channels…</small>
+                <button (click)="clarity.cancel()">Cancel</button>
+              } @else {
+                <button (click)="clarity.calculate()">Recalculate C80</button>
+                <small>Sends geometry to the solver. No room is saved there.</small>
+                @if (clarity.error()) {
+                  <p role="alert">{{ clarity.error() }}</p>
+                }
+              }
+            </div>
+          }
           @if (clarityDetails()) {
             <div>
               <label class="flex items-center gap-2 mb-2 cursor-pointer"
@@ -90,8 +109,8 @@
               <p>
                 {{
                   paths[0].c80 === null
-                    ? 'This layout has no matching simulation. Lines show geometry only.'
-                    : 'Simulated per speaker with plywood cabinets and perfectly reflective unrated furniture. Material data is unverified.'
+                    ? 'Lines show geometry only. Recalculate to compare the edited layout.'
+                    : 'Simulated per speaker with plywood cabinets and perfectly reflective unrated furniture. Treatments are averaged over each surface. Material data is unverified.'
                 }}
               </p>
             </div>

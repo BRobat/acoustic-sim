@@ -254,3 +254,24 @@
     font-size: 13px;
   }
 }
+.clarity .recalculate button {
+  background: #175c50;
+  border-radius: 9px;
+  color: white;
+  font-weight: 600;
+  padding: 8px;
+  text-align: center;
+}
+.recalculate small {
+  display: block;
+  margin: 5px 0;
+}
+.recalculate p {
+  color: #984223;
+}
+@media (max-width: 560px) {
+  .clarity .recalculate {
+    width: 182px;
+    padding: 0 10px 8px;
+  }
+}

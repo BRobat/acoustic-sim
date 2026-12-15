@@ -56,12 +56,24 @@ dotnet run --project backend/tools/ListeningDemo -c Release -- --living
 
 The living-room fixture in `shared/living-audio.json` includes the window, door, speaker
 cabinets, and the original furniture dimensions in the furnished case. The sound sources
-sit 7 cm in front of the cabinet boxes. The listener is 27 cm above the armchair box.
+sit 10 cm in front of the cabinet boxes. The listener is 27 cm above the armchair box.
 The cabinets and coffee table use the library plywood proxy. Unrated furniture is treated
 as perfectly reflective geometry with no assigned absorption. These idealisations and the
 unverified material data limit the precision of small differences.
 
-The card displays the simulated 1 kHz band for each speaker only when the design matches
-the corresponding reference. Changing the room, moving the listener, or previewing a
-treatment can leave no matching simulation. The card then shows geometric distances in
-metres and marks C80 unavailable. The echo calculation remains independent.
+The cabinets face each other, each centred 1.10 m from its side wall and 0.45 m from
+the rear wall. The off-centre armchair gives different paths to each speaker. The solver
+uses omnidirectional sources. Rotation changes the source position and obstruction geometry,
+but does not model directional output from a real loudspeaker.
+
+**Music clarity** shows simulated 1 kHz C80 in dB per channel. Empty and Furnished load
+reference results instantly. Editing the room or previewing a treatment replaces unmatched
+results with distances. With the [optional demo server](../README.md) running, select
+**Recalculate C80** to send the current geometry, material IDs, source and seat positions,
+and treatment coverage. Changing the model while the solver runs cancels the request.
+Recalculated values stay in memory only. Echo estimates update independently.
+
+The demo solver supports flat, unsplit rooms with built-in materials, up to 150 m²,
+20 furniture boxes and no columns or individually rated objects. Partial treatments
+use area-weighted absorption and scattering over the affected surface. Moving a rug
+within the same surface at constant coverage therefore has no effect on simulated clarity.

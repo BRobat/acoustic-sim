@@ -22,7 +22,7 @@ insulation between flats or neighbour noise.
 
 ## Running
 
-The demo needs no backend at all: start the frontend and open <http://localhost:4200/demo>.
+For the demo with precomputed results, start the frontend and open <http://localhost:4200/demo>.
 
 The demo opens a furnished living room or your last local edit. Switch between **Empty**,
 **Furnished** and **Improved** below the model. **Improvements** starts with a suggested 6 m²
@@ -38,6 +38,17 @@ The living room opens above the sofa with both speaker paths visible. Expand **M
 to toggle the lines to the armchair. Press **F** to restore the opening view.
 Select a speaker and drag to reposition it. Empty and Furnished have precomputed C80
 values for the original layouts. Other layouts show live distances and furniture obstructions.
+
+To enable **Recalculate C80** for edits and treatment previews, run these commands from
+the repository root and open `/demo` at the address printed by the .NET server.
+
+```sh
+(cd frontend && npm run build)
+dotnet run --project backend/tools/ListeningDemo -c Release -- --serve
+```
+
+This optional demo server serves the built frontend and runs one calculation at a time.
+Only requesting a calculation sends the acoustic model to the solver. It does not save rooms.
 
 Use the room selector to open **Listening room**. Compare **Room divider** and **Along wall**
 with the same speaker and seat, then try the other channel. The green marker represents ear

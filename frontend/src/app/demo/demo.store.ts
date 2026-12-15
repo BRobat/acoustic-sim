@@ -37,7 +37,7 @@ export const DEFAULT_DEMO_FORM: DemoForm = {
 const KEY = 'acoustics.showcase.v1';
 
 /**
- * State of the demo page (no sign-in). Saved in this browser only (localStorage); never sent anywhere. Storage may be
+ * State of the demo page (no sign-in). Saved in this browser only (localStorage); manual C80 calculation sends anonymised geometry to the solver. Storage may be
  * unavailable (private windows), so every access is guarded and the page works without it.
  */
 @Injectable({ providedIn: 'root' })
@@ -57,7 +57,9 @@ export class DemoStore {
         isRoomTypeId(form.roomType) ? form : { ...form, roomType: DEFAULT_DEMO_FORM.roomType },
       );
       const doc = saved.doc && !saved.stereoChecked ? addStereo(saved.doc) : saved.doc;
-      this.doc.set(doc && !saved.layoutRevision ? updateBaseLayout(doc) : doc);
+      this.doc.set(
+        doc && (saved.layoutRevision ?? 1) < 3 ? updateBaseLayout(doc, saved.layoutRevision) : doc,
+      );
       this.step.set(saved.doc ? saved.step : 'describe');
     }
   }
@@ -104,7 +106,7 @@ export class DemoStore {
     const value: Saved = {
       version: 1,
       stereoChecked: true,
-      layoutRevision: 2,
+      layoutRevision: 3,
       step: this.step(),
       form: this.form(),
       doc: this.doc(),

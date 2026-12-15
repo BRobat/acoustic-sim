@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+import { ClarityService } from './clarity.service';
 import { TestBed } from '@angular/core/testing';
 import { MaterialsStore } from '../core/materials.store';
 import { EditorStore } from '../editor/editor.store';
@@ -55,7 +57,7 @@ it('updates path clearance and distances after moving the shelf or a speaker', (
     ...doc,
     furniture: doc.furniture.map((f) =>
       f.id === 'demo-bookshelf-full'
-        ? { ...f, x: 3.65, z: 0.97 }
+        ? { ...f, x: 3.65, z: 1.03 }
         : f.id === 'demo-speaker-right'
           ? { ...f, x: 4.9 }
           : f,
@@ -64,8 +66,8 @@ it('updates path clearance and distances after moving the shelf or a speaker', (
   const paths = stereoPaths(changed, false, false);
   expect(paths[0].blocked).toBe(true);
   expect(paths[1].blocked).toBe(false);
-  // The cabinet faces toward the sofa along negative X.
-  expect(paths[1].source.x).toBeCloseTo(4.9 - 0.28);
+  expect(paths[1].source.x).toBeCloseTo(4.9);
+  expect(paths[1].source.z).toBeCloseTo(2.99);
   expect(paths[1].c80).toBeNull();
 });
 
@@ -112,4 +114,59 @@ it('refreshes only an untouched original layout and leaves user changes alone', 
   expect(updateBaseLayout(edited)).toBe(edited);
   const resized = { ...old, height: 3.1 };
   expect(updateBaseLayout(resized)).toBe(resized);
+});
+
+it('mirrors the cabinets and upgrades the untouched second layout', () => {
+  expect(pair[0].x).toBe(pair[1].x);
+  expect(pair[0].z + pair[1].z).toBeCloseTo(audio.width);
+  expect(pair.map((f) => f.yawDeg)).toEqual([0, 180]);
+  const doc = livingRoom();
+  const old = {
+    ...doc,
+    furniture: doc.furniture.map((f) =>
+      f.id === pair[0].id
+        ? { ...f, x: 5.11, z: 1.18, yawDeg: 90 }
+        : f.id === pair[1].id
+          ? { ...f, x: 5.2, z: 3.56, yawDeg: 90 }
+          : f,
+    ),
+  };
+  expect(updateBaseLayout(old, 2)).toEqual(doc);
+  const edited = { ...old, height: 3 };
+  expect(updateBaseLayout(edited, 2)).toBe(edited);
+});
+
+it('calculates only on request and ignores results that arrive after another edit', async () => {
+  const send = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ available: true }));
+  try {
+    TestBed.configureTestingModule({
+      providers: [ClarityService, TreatmentPreviewService, { provide: STUDIO, useValue: true }],
+    });
+    TestBed.inject(MaterialsStore).useLibrary();
+    const editor = TestBed.inject(EditorStore);
+    const doc = livingRoom();
+    editor.reset(doc, { roomType: 'living-room' });
+    TestBed.inject(TreatmentPreviewService).stage.set('furnished');
+    const clarity = TestBed.inject(ClarityService);
+    clarity.available.set(true);
+    expect(clarity.request()).toBeNull();
+    editor.room.set({ ...doc, height: 3 });
+    expect(clarity.paths()[0].c80).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+    send.mockResolvedValueOnce(Response.json({ values: [1, 2] }));
+    const first = clarity.calculate();
+    expect(clarity.busy()).toBe(true);
+    editor.room.set({ ...doc, height: 3.1 });
+    await first;
+    expect(clarity.paths()[0].c80).toBeNull();
+    send.mockResolvedValueOnce(Response.json({ values: [3, 4] }));
+    await clarity.calculate();
+    expect(clarity.paths().map((p) => p.c80)).toEqual([3, 4]);
+    editor.room.set({ ...doc, height: 3.2 });
+    expect(clarity.paths()[0].c80).toBeNull();
+  } finally {
+    send.mockRestore();
+  }
 });

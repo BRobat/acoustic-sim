@@ -1,3 +1,4 @@
+import { ClarityService } from './clarity.service';
 import { ListeningComponent } from './listening.component';
 import { PANEL } from '../editor/room-model/wall-panels';
 import { STUDIO, Stage, TreatmentPreviewService } from '../editor/treatment-preview.service';
@@ -32,7 +33,12 @@ import { BUILT_IN } from '../core/api/built-in-materials';
  */
 @Component({
   selector: 'app-demo-page',
-  providers: [SceneService, TreatmentPreviewService, { provide: STUDIO, useValue: true }],
+  providers: [
+    ClarityService,
+    SceneService,
+    TreatmentPreviewService,
+    { provide: STUDIO, useValue: true },
+  ],
   imports: [
     ListeningComponent,
     ReverbCardComponent,
@@ -46,6 +52,7 @@ import { BUILT_IN } from '../core/api/built-in-materials';
   templateUrl: './demo-page.component.html',
 })
 export class DemoPageComponent {
+  protected readonly clarity = inject(ClarityService);
   protected readonly clarityDetails = signal(false);
   protected readonly listening = signal(false);
   protected readonly demo = inject(DemoStore);

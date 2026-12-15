@@ -4,14 +4,14 @@
   "height": 2.8,
   "speakers": [
     {
-      "x": 4.83,
+      "x": 5.15,
       "y": 1,
-      "z": 1.18
+      "z": 1.41
     },
     {
-      "x": 4.92,
+      "x": 5.15,
       "y": 1,
-      "z": 3.56
+      "z": 2.99
     }
   ],
   "seats": [
@@ -28,23 +28,23 @@
           "id": "speaker-left",
           "name": "Left speaker",
           "materialId": "plywood-panelling",
-          "x": 5.11,
-          "z": 1.18,
+          "x": 5.15,
+          "z": 1.1,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 90
+          "yawDeg": 0
         },
         {
           "id": "speaker-right",
           "name": "Right speaker",
           "materialId": "plywood-panelling",
-          "x": 5.2,
-          "z": 3.56,
+          "x": 5.15,
+          "z": 3.3,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 90
+          "yawDeg": 180
         }
       ],
       "channels": [
@@ -52,12 +52,12 @@
           {
             "direct": true,
             "bands": [
-              -0.91,
-              -1.63,
-              -1.06,
-              -1.28,
-              -0.41,
-              1.45
+              -1.51,
+              -2.21,
+              -1.66,
+              -1.89,
+              -1.04,
+              0.77
             ]
           }
         ],
@@ -65,12 +65,12 @@
           {
             "direct": true,
             "bands": [
-              -1.05,
-              -1.77,
-              -1.22,
-              -1.44,
-              -0.58,
-              1.26
+              -0.81,
+              -1.5,
+              -0.92,
+              -1.13,
+              -0.27,
+              1.58
             ]
           }
         ]
@@ -126,23 +126,23 @@
           "id": "speaker-left",
           "name": "Left speaker",
           "materialId": "plywood-panelling",
-          "x": 5.11,
-          "z": 1.18,
+          "x": 5.15,
+          "z": 1.1,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 90
+          "yawDeg": 0
         },
         {
           "id": "speaker-right",
           "name": "Right speaker",
           "materialId": "plywood-panelling",
-          "x": 5.2,
-          "z": 3.56,
+          "x": 5.15,
+          "z": 3.3,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 90
+          "yawDeg": 180
         }
       ],
       "channels": [
@@ -150,12 +150,12 @@
           {
             "direct": true,
             "bands": [
-              -0.24,
-              -1.11,
-              -0.88,
-              -1.31,
-              -0.42,
-              1.41
+              -0.81,
+              -1.68,
+              -1.46,
+              -1.91,
+              -1.04,
+              0.73
             ]
           }
         ],
@@ -163,12 +163,12 @@
           {
             "direct": true,
             "bands": [
-              -0.32,
-              -1.17,
-              -0.94,
-              -1.36,
-              -0.47,
-              1.32
+              0.06,
+              -0.79,
+              -0.55,
+              -0.97,
+              -0.08,
+              1.74
             ]
           }
         ]
