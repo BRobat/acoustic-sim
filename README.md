@@ -24,10 +24,15 @@ insulation between flats or neighbour noise.
 
 The demo needs no backend at all: start the frontend and open <http://localhost:4200/demo>.
 
-The demo opens a furnished living room or your last local edit. Select a treatment below the model
-to compare estimates. Open **Acoustics & PDF** for the calculation and report. Under **Edit room**,
-you can build a custom room or restore a room saved by the earlier demo in the same browser.
-Unrated furniture is excluded from the estimate.
+The demo opens a furnished living room or your last local edit. Switch between **Empty**,
+**Furnished** and **Improved** below the model. **Improvements** starts with a suggested 6 m²
+rug. Adjust the rug area, choose window coverage or try wall panels. The proposal stays available
+while switching views and resets on reload. Room edits are saved separately in this browser.
+**Edit room** also offers custom setup and recovery of an earlier demo room.
+
+Select **Acoustics & PDF** to review and export the current view. The improved report compares
+the proposal against the furnished design. Unrated typed furnishings displace air but contribute
+no absorption. Check the material assumptions and placement before specifying products.
 
 ```bash
 cd frontend && npm ci && npm start

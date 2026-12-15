@@ -102,7 +102,7 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
           {{ t('item.measured', { names: boxes().measured }) }}
         </p>
       }
-      @if (pdfEnabled && view()) {
+      @if (pdfEnabled && view() && !treatments.paused()) {
         <button
           class="btn mb-3 w-full"
           type="button"
@@ -225,13 +225,15 @@ function bandLines(v: Verdict, t: I18nService['t']): string[] {
                       <span class="tabular-nums text-sky-200">{{
                         t('fix.preview', { before: r2(base.mid), after: r2(f.after.tMid) })
                       }}</span>
-                      <button
-                        type="button"
-                        class="btn"
-                        (click)="selected.set(active() ? '' : f.option.key)"
-                      >
-                        {{ t(active() ? 'fix.undo' : 'fix.try') }}
-                      </button>
+                      @if (!treatments.studio) {
+                        <button
+                          type="button"
+                          class="btn"
+                          (click)="selected.set(active() ? '' : f.option.key)"
+                        >
+                          {{ t(active() ? 'fix.undo' : 'fix.try') }}
+                        </button>
+                      }
                     </div>
                     @if (active()) {
                       <table class="mt-2 w-full text-right tabular-nums">
@@ -355,14 +357,14 @@ export class ReverbCardComponent {
   protected readonly r2 = r2;
   protected readonly round = Math.round;
 
-  private readonly treatments = inject(TreatmentPreviewService);
+  protected readonly treatments = inject(TreatmentPreviewService);
   protected readonly market = this.treatments.market;
   protected readonly baseline = this.treatments.baseline;
   protected readonly fixes = this.treatments.fixes;
   protected readonly selected = this.treatments.selected;
   protected readonly active = this.treatments.active;
   protected readonly boxes = computed(() => {
-    const boxes = this.store.room().furniture;
+    const boxes = this.treatments.doc().furniture;
     return {
       legacy: boxes.some((f) => !f.furnishingType),
       omitted: boxes
@@ -480,8 +482,10 @@ export class ReverbCardComponent {
       const report = clientReport(
         {
           ...view,
-          name: this.store.roomName(),
-          doc: this.store.room(),
+          name: this.treatments.studio
+            ? this.store.roomName() + ' · ' + this.i18n.t(`studio.${this.treatments.stage()}`)
+            : this.store.roomName(),
+          doc: this.treatments.doc(),
           base: base.analysis,
           shown: shown.analysis,
           preview: this.active(),

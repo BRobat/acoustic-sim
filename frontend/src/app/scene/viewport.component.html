@@ -1,9 +1,16 @@
 <canvas #canvas class="absolute inset-0 block h-full w-full touch-none outline-none"></canvas>
 @let fixes = preview.fixes();
 @let active = preview.active();
-@if (fixes.length) {
-  @let v = active?.after ?? fixes[0].before;
+@let v = active?.after ?? (showcase() ? preview.verdict() : fixes[0]?.before);
+@if (v) {
   <div class="summary" aria-live="polite">
+    @if (showcase()) {
+      <button
+        class="expand"
+        [attr.aria-label]="t('model.details')"
+        (click)="details.emit()"
+      ></button>
+    }
     <div>{{ t('studio.echo') }} · {{ t('model.rt') }} (RT60)</div>
     <div class="status" [class.good]="!v.offBy.seconds">
       {{ label(v.level) }}
@@ -18,6 +25,38 @@
       {{ t('model.target', { min: +v.target.min.toFixed(2), max: +v.target.max.toFixed(2) }) }}
     </div>
   </div>
+}
+@if (showcase()) {
+  @let empty = preview.empty();
+  @let furnished = preview.furnished();
+  @let proposal = preview.proposed()?.result;
+  <div class="dock" role="group" [attr.aria-label]="t('studio.compare')">
+    <div class="caption">{{ active ? t('model.layout') : t('app.help') }}</div>
+    <div class="choices">
+      <button [attr.aria-pressed]="preview.stage() === 'empty'" (click)="compare.emit('empty')">
+        <strong>{{ t('studio.empty') }}</strong><span>{{
+          empty.kind === 'ok' ? seconds(empty.mid) : '—'
+        }}</span>
+      </button>
+      <button
+        [attr.aria-pressed]="preview.stage() === 'furnished'"
+        (click)="compare.emit('furnished')"
+      >
+        <strong>{{ t('studio.furnished') }}</strong><span>{{
+          furnished.kind === 'ok' ? seconds(furnished.mid) : '—'
+        }}</span>
+      </button>
+      <button
+        [attr.aria-pressed]="preview.stage() === 'improved'"
+        (click)="compare.emit('improved')"
+      >
+        <strong>{{ t('studio.improved') }}</strong><span>{{
+          proposal ? seconds(proposal.after.tMid) : '—'
+        }}</span>
+      </button>
+    </div>
+  </div>
+} @else if (fixes.length) {
   <div class="dock" role="group" [attr.aria-label]="t('model.try')">
     <div class="caption">{{ active ? t('model.layout') : t('app.help') }}</div>
     <div class="choices">

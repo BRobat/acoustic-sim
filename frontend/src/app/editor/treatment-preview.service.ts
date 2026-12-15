@@ -1,7 +1,14 @@
-import { Injectable, computed, inject, linkedSignal } from '@angular/core';
-import { TARGETS, midValue, resolveTarget, targetFor, InputWarning } from '../acoustics';
+import { Injectable, computed, inject, linkedSignal, signal, InjectionToken } from '@angular/core';
+import {
+  TARGETS,
+  roomVerdict,
+  midValue,
+  resolveTarget,
+  targetFor,
+  InputWarning,
+} from '../acoustics';
 import { FEATURES } from '../core/features';
-import { treatmentPreviews } from '../acoustics/furnishings';
+import { compareProposal, Proposal, treatmentPreviews } from '../acoustics/furnishings';
 import { RoomAnalysis, analyseRoomDoc } from '../acoustics/from-room-doc';
 import { MaterialsStore } from '../core/materials.store';
 import { SettingsService } from '../core/settings/settings.service';
@@ -24,6 +31,17 @@ export type Estimate =
   | { kind: 'error'; message: string }
   | { kind: 'loading' };
 
+export const STUDIO = new InjectionToken<boolean>('studio');
+export type Stage = 'empty' | 'furnished' | 'improved';
+const initialProposal: Proposal = {
+  rug: true,
+  rugArea: 6,
+  curtain: false,
+  windowPercent: 100,
+  panel: false,
+  carpet: false,
+};
+
 // The card, PDF and 3D viewport share the same transient selection.
 @Injectable({ providedIn: 'root' })
 export class TreatmentPreviewService {
@@ -38,10 +56,19 @@ export class TreatmentPreviewService {
     return TARGETS.markets[m] ? m : 'default';
   });
 
-  readonly baseline = computed<Estimate>(() => {
+  readonly studio = inject(STUDIO, { optional: true });
+  readonly stage = signal<Stage>('furnished');
+  readonly proposal = signal<Proposal>(initialProposal);
+  readonly shell = computed(() => ({ ...this.store.room(), furniture: [] }));
+  readonly doc = computed(() => (this.stage() === 'empty' ? this.shell() : this.store.room()));
+  readonly empty = computed(() => this.analyse(this.shell()));
+  readonly furnished = computed(() => this.analyse(this.store.room()));
+  readonly baseline = computed(() => (this.stage() === 'empty' ? this.empty() : this.furnished()));
+
+  private analyse(doc: ReturnType<EditorStore['room']>): Estimate {
     if (!this.materials.loaded()) return { kind: 'loading' };
     const byId = this.materials.byId();
-    const doc = this.store.room();
+
     const blocking = this.store
       .issues()
       .filter((i) => i.blocking && i.code.startsWith('geometry.'));
@@ -71,9 +98,53 @@ export class TreatmentPreviewService {
     } catch (err) {
       return { kind: 'error', message: err instanceof Error ? err.message : String(err) };
     }
-  });
+  }
 
+  readonly proposed = computed(() => {
+    if (!this.studio || !FEATURES.treatmentPreviews) return;
+    const base = this.furnished(),
+      type = this.roomType();
+    if (base.kind !== 'ok' || !type) return;
+    const entry = targetFor(type, this.market());
+    if (!entry) return;
+    return compareProposal(
+      this.store.room(),
+      base.analysis.input,
+      resolveTarget(entry, base.volume),
+      this.proposal(),
+    );
+  });
+  readonly paused = computed(() => this.stage() === 'improved' && !this.proposed()?.result);
+  readonly verdict = computed(() => {
+    const base = this.baseline(),
+      type = this.roomType();
+    if (base.kind !== 'ok' || !type) return;
+    const entry = targetFor(type, this.market());
+    if (!entry) return;
+    return roomVerdict({
+      volume: base.volume,
+      reverbTimes: base.eyring,
+      target: resolveTarget(entry, base.volume),
+    });
+  });
+  resetComparison() {
+    this.stage.set('furnished');
+    this.proposal.set(initialProposal);
+  }
+  change(patch: Partial<Proposal>) {
+    this.proposal.update((p) => ({
+      ...p,
+      ...patch,
+      ...(patch.rug ? { carpet: false } : patch.carpet ? { rug: false } : {}),
+    }));
+    this.stage.set('improved');
+    if (!this.proposed()?.invalid && !this.proposed()?.result) this.stage.set('furnished');
+  }
   readonly fixes = computed(() => {
+    if (this.studio) {
+      const fix = this.proposed()?.result;
+      return this.stage() === 'improved' && fix ? [fix] : [];
+    }
     const e = this.baseline(),
       type = this.roomType();
     if (!FEATURES.treatmentPreviews || e.kind !== 'ok' || !type) return [];
@@ -86,7 +157,9 @@ export class TreatmentPreviewService {
     this.fixes();
     return '';
   });
-  readonly active = computed(() => this.fixes().find((f) => f.option.key === this.selected()));
+  readonly active = computed(() =>
+    this.studio ? this.fixes()[0] : this.fixes().find((f) => f.option.key === this.selected()),
+  );
 
   readonly coverage = computed(() =>
     this.active()?.option.parts.flatMap((p) =>

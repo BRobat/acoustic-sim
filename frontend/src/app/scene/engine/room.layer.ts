@@ -1,4 +1,5 @@
-import {interiorModel,oakTexture} from './interior';
+import { wallPanels } from '../../editor/room-model/wall-panels';
+import {fabricPanels,interiorModel,oakTexture} from './interior';
 import {BUILT_IN} from '../../core/api/built-in-materials';
 import {furnitureExtent} from '../../editor/room-model/panel-layout';
 import {drape,treatmentMesh} from './treatment';
@@ -279,7 +280,10 @@ export class RoomLayer {
     // their material's colour with a dark frame. They don't take picks: clicking one selects its wall.
     const inward = flipped ? 1 : -1;
     const area=this.coverage.get(surface.id);
-    if(area){
+    if(area && this.showcase && this.doc){
+      mesh.receiveShadow=true;
+      mesh.add(fabricPanels(wallPanels(this.doc,surface),inward));
+    } else if(area){
       const holes=openings.map(o=>{
         const x=o.offset,y=o.sill-y0;
         return [new Vector2(x,y),new Vector2(x+o.width,y),new Vector2(x+o.width,y+o.height),new Vector2(x,y+o.height)];

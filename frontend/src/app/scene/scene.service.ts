@@ -64,7 +64,7 @@ export class SceneService {
     this.viewEffect = effect(
       () => {
         const view = {
-          room: this.editor.room(),
+          room: this.previews.doc(),
           coverage:this.editor.mode()==="edit"?this.previews.coverage():undefined,
           materials: this.materials.materials(),
           materialColour: (id: string) => this.materials.colour(id),

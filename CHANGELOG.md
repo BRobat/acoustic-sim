@@ -4,6 +4,14 @@ Short notes per shippable step. Newest first.
 
 ## Unreleased
 
+### Living room comparisons
+
+- Switch between Empty, Furnished and Improved without changing the camera or undo history.
+- Combine treatments and change rug size and window coverage. Export the visible comparison.
+- Render groups of two or three 600 × 1200 × 50 mm panels on suitable rectangular walls.
+  The estimate uses their actual face area. Placement avoids openings and nearby tall furniture.
+- Recheck coverage after edits and pause invalid proposals. Placement remains illustrative.
+
 ### Designer demo
 
 - Open directly into a furnished 3D living room with original procedural furniture, oak flooring and shadows.
@@ -11,7 +19,7 @@ Short notes per shippable step. Newest first.
 - Save edits under `acoustics.showcase.v1` and preserve earlier rooms under `acoustics.demo.v1`.
 - Flag unrated furniture in the viewport. The acoustic model and coefficient library are unchanged.
 
-### Treatment previews in the 3D room
+### Treatment previews in the standard editor
 
 - Choose a treatment below the model to see the estimated time, target and covered surfaces together.
   Select Original to reset. The sidebar, PDF and model share the same selection.

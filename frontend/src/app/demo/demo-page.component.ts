@@ -1,3 +1,6 @@
+import { PANEL } from '../editor/room-model/wall-panels';
+import { STUDIO, Stage, TreatmentPreviewService } from '../editor/treatment-preview.service';
+import { SceneService } from '../scene/scene.service';
 import { livingRoom, livingForm } from './living-room';
 import { ReverbCardComponent } from '../editor/panels/reverb-card.component';
 import {
@@ -28,6 +31,7 @@ import { BUILT_IN } from '../core/api/built-in-materials';
  */
 @Component({
   selector: 'app-demo-page',
+  providers: [SceneService, TreatmentPreviewService, { provide: STUDIO, useValue: true }],
   imports: [ReverbCardComponent, RouterLink, ViewportComponent, PropertiesPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex h-screen flex-col', '(document:keydown)': 'onKey($event)' },
@@ -53,23 +57,52 @@ export class DemoPageComponent {
   protected readonly windowMaterials = this.byCategory('Glazing');
   protected readonly doorMaterials = this.byCategory('Wall');
 
-  protected readonly menu = signal<'room' | 'report' | null>(null);
+  protected readonly treatments = ['rug', 'curtain', 'panel', 'carpet'] as const;
+  protected panelCount(area: number) {
+    return Math.round(area / (PANEL.width * PANEL.height));
+  }
+  protected roundTime(seconds: number) {
+    return Math.round(seconds * 100) / 100;
+  }
+  protected toggle(key: (typeof this.treatments)[number], event: Event) {
+    this.comparison.change({ [key]: (event.target as HTMLInputElement).checked });
+  }
+  protected readonly comparison = inject(TreatmentPreviewService);
+  protected readonly menu = signal<'room' | 'report' | 'improvements' | null>(null);
+  protected switchStage(stage: Stage) {
+    this.close();
+    if (stage === 'improved' && !this.comparison.proposed()?.result) {
+      if (!this.comparison.proposed()) {
+        this.open('report');
+        return;
+      }
+      this.open('improvements');
+      return;
+    }
+    this.comparison.stage.set(stage);
+  }
+  protected area(n: number) {
+    return this.i18n.t('model.area', { area: Math.round(n * 100) / 100 });
+  }
   protected close() {
     this.menu.set(null);
     this.editor.select(null);
   }
-  protected open(menu: 'room' | 'report') {
+  protected open(menu: 'room' | 'report' | 'improvements') {
     this.close();
+    if (menu === 'improvements' && this.comparison.proposed()?.result)
+      this.comparison.stage.set('improved');
     this.menu.set(menu);
   }
   protected readonly omitted = computed(() =>
-    this.editor.room().furniture.some((f) => f.furnishingType && !f.rating),
+    this.comparison.doc().furniture.some((f) => f.furnishingType && !f.rating),
   );
   protected example(previous = false) {
     const old = previous ? this.demo.previous : null;
     const doc = old?.doc ?? livingRoom(),
       form = old?.form ?? livingForm;
     this.close();
+    this.comparison.resetComparison();
     this.demo.updateForm(form);
     this.demo.review(doc);
     this.editor.reset(doc, { name: this.i18n.t('demo.roomName'), roomType: form.roomType });
@@ -127,6 +160,7 @@ export class DemoPageComponent {
       this.error.set(result.reason);
       return;
     }
+    this.comparison.resetComparison();
     this.editor.reset(result, {
       name: this.i18n.t('demo.roomName'),
       roomType: this.demo.form().roomType,

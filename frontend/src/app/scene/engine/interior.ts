@@ -1,3 +1,4 @@
+import { PANEL } from '../../editor/room-model/wall-panels';
 import {
   BoxGeometry,
   CanvasTexture,
@@ -167,4 +168,19 @@ export function oakTexture() {
   boards.repeat.set(0.32, 0.32);
   boards.anisotropy = 4;
   return boards;
+}
+
+export function fabricPanels(centres: { x: number; y: number }[], inward: number) {
+  const group = new Group();
+  group.name = 'treatment';
+  const geometry = new RoundedBoxGeometry(PANEL.width, PANEL.height, PANEL.depth, 3, 0.016);
+  const colours = [0x617970, 0xb88967, 0x899981];
+  centres.forEach(({ x, y }, i) => {
+    const panel = new Mesh(geometry, new MeshStandardMaterial({ color: colours[i], roughness: 1 }));
+    panel.position.set(x, y, (inward * PANEL.depth) / 2);
+    panel.castShadow = panel.receiveShadow = true;
+    panel.raycast = () => undefined;
+    group.add(panel);
+  });
+  return group;
 }

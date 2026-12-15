@@ -270,6 +270,8 @@ export class SceneManager {
     if (!this.renderer || width === 0 || height === 0) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
+    // Keep portrait comparisons framed without changing the orbit or controls target.
+    this.camera.zoom = this.showcase ? Math.min(1, this.camera.aspect) : 1;
     this.camera.updateProjectionMatrix();
     this.requestRender();
   }

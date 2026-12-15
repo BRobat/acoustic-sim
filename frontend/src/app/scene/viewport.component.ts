@@ -1,4 +1,4 @@
-import { TreatmentPreviewService } from '../editor/treatment-preview.service';
+import { Stage, TreatmentPreviewService } from '../editor/treatment-preview.service';
 import { I18nService, MessageKey } from '../i18n/i18n.service';
 import { FEATURES } from '../core/features';
 import {
@@ -9,6 +9,7 @@ import {
   afterNextRender,
   inject,
   input,
+  output,
   viewChild,
 } from '@angular/core';
 import { ResultsSync } from './results-sync';
@@ -24,6 +25,8 @@ import { SceneService } from './scene.service';
   styleUrl: './viewport.component.css',
 })
 export class ViewportComponent {
+  readonly compare = output<Stage>();
+  readonly details = output<void>();
   readonly showcase = input(false);
   protected readonly preview = inject(TreatmentPreviewService);
   protected readonly t = inject(I18nService).t;

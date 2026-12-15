@@ -167,3 +167,16 @@ canvas:has(~ .dock) {
 :host-context(.studio) canvas:has(~ .dock) {
   height: calc(100% - 205px);
 }
+:host-context(.studio) .dock {
+  width: min(440px, 96%);
+}
+:host-context(.studio) .expand {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  width: 100%;
+  background: transparent;
+}
+:host-context(.studio) .summary:hover {
+  border-color: #76aa95;
+}
