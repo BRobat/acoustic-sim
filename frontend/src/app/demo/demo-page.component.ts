@@ -1,3 +1,4 @@
+import { ListeningComponent } from './listening.component';
 import { PANEL } from '../editor/room-model/wall-panels';
 import { STUDIO, Stage, TreatmentPreviewService } from '../editor/treatment-preview.service';
 import { SceneService } from '../scene/scene.service';
@@ -32,13 +33,20 @@ import { BUILT_IN } from '../core/api/built-in-materials';
 @Component({
   selector: 'app-demo-page',
   providers: [SceneService, TreatmentPreviewService, { provide: STUDIO, useValue: true }],
-  imports: [ReverbCardComponent, RouterLink, ViewportComponent, PropertiesPanelComponent],
+  imports: [
+    ListeningComponent,
+    ReverbCardComponent,
+    RouterLink,
+    ViewportComponent,
+    PropertiesPanelComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex h-screen flex-col', '(document:keydown)': 'onKey($event)' },
   styleUrl: './demo-page.component.css',
   templateUrl: './demo-page.component.html',
 })
 export class DemoPageComponent {
+  protected readonly listening = signal(false);
   protected readonly demo = inject(DemoStore);
   protected readonly editor = inject(EditorStore);
   private readonly materials = inject(MaterialsStore);
@@ -186,7 +194,7 @@ export class DemoPageComponent {
   }
 
   protected onKey(e: KeyboardEvent): void {
-    if (this.demo.step() !== 'review') return;
+    if (this.listening() || this.demo.step() !== 'review') return;
     const t = e.target as HTMLElement | null;
     if (
       t &&

@@ -88,7 +88,7 @@ export class SceneManager {
 
   // --- Lifecycle ---
 
-  attach(canvas: HTMLCanvasElement, port: EditorPort, showcase=false): void {
+  attach(canvas: HTMLCanvasElement, port: EditorPort | null, showcase=false): void {
     this.detach();
     const renderer = new WebGLRenderer({ canvas, antialias: true });
     this.showcase=showcase;
@@ -126,7 +126,7 @@ export class SceneManager {
     this.scene.add(gizmo.getHelper());
     this.gizmo = gizmo;
 
-    this.interaction = new SceneInteraction(canvas, this, port);
+    if (port) this.interaction = new SceneInteraction(canvas, this, port);
 
     this.resizeObserver = new ResizeObserver(([entry]) =>
       this.resize(entry.contentRect.width, entry.contentRect.height),

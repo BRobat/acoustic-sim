@@ -1,12 +1,16 @@
 @let t = i18n.t;
 @if (demo.step() === 'review') {
   <main class="studio">
-    <app-viewport
-      [showcase]="true"
-      (compare)="switchStage($event)"
-      (details)="open('report')"
-      (pointerdown)="menu.set(null)"
-    />
+    @if (listening()) {
+      <app-listening />
+    } @else {
+      <app-viewport
+        [showcase]="true"
+        (compare)="switchStage($event)"
+        (details)="open('report')"
+        (pointerdown)="menu.set(null)"
+      />
+    }
     <nav class="bar">
       <strong
         ><svg
@@ -21,129 +25,145 @@
           <path d="M2 9v4M7 5v12M12 2v18M17 7v8M22 4v14" /></svg
         >{{ t('app.title') }}</strong
       >
-      <button (click)="open('room')">{{ t('studio.edit') }}</button>
-      <button [title]="t('demo.undo')" [disabled]="!editor.canUndo()" (click)="editor.undo()">
-        ↶
-      </button>
-      <button [title]="t('demo.redo')" [disabled]="!editor.canRedo()" (click)="editor.redo()">
-        ↷
-      </button>
-      <button class="accent" (click)="open('report')">{{ t('studio.analysis') }}</button>
+      <select
+        aria-label="Room"
+        [value]="listening() ? 'music' : 'living'"
+        (change)="close(); listening.set($any($event.target).value === 'music')"
+      >
+        <option value="living">Living room</option>
+        <option value="music">Listening room</option>
+      </select>
+      @if (!listening()) {
+        <button (click)="open('room')">{{ t('studio.edit') }}</button>
+        <button [title]="t('demo.undo')" [disabled]="!editor.canUndo()" (click)="editor.undo()">
+          ↶
+        </button>
+        <button [title]="t('demo.redo')" [disabled]="!editor.canRedo()" (click)="editor.redo()">
+          ↷
+        </button>
+        <button class="accent" (click)="open('report')">{{ t('studio.analysis') }}</button>
+      }
     </nav>
-    @let options = comparison.proposed();
-    @if (options && !menu() && !editor.selection()) {
-      <button class="notice improve" (click)="open('improvements')">
-        {{ t('studio.changes') }} ＋
-      </button>
-    }
-    @if (comparison.paused() && options) {
-      <button class="notice paused" (click)="open('improvements')">{{ t('studio.paused') }}</button>
-    } @else if (omitted()) {
-      <button class="notice" (click)="open('report')">{{ t('studio.omitted') }}</button>
-    }
-    @if (menu() || editor.selection()) {
-      <aside class="inspector" [class.proposal]="menu() === 'improvements'">
-        <div class="top">
-          <strong>{{
-            t(
-              menu() === 'improvements'
-                ? 'studio.changes'
-                : menu() === 'report'
-                  ? 'studio.analysis'
-                  : 'studio.edit'
-            )
-          }}</strong><button (click)="close()" [attr.aria-label]="t('studio.close')">✕</button>
-        </div>
-        @if (menu() === 'report') {
-          <app-reverb-card />
-        } @else if (menu() === 'improvements' && options) {
-          @let plan = comparison.proposal();
-          <div class="controls">
-            @for (key of treatments; track key) {
-              @let limit = options.limits[key] ?? 0;
-              @if (key !== 'carpet' || limit || plan[key]) {
-                <section>
-                  <label>
-                    <input
-                      type="checkbox"
-                      [checked]="plan[key]"
-                      [disabled]="!limit && !plan[key]"
-                      (change)="toggle(key, $event)"
-                    />
-                    <strong>{{ t(`model.${key}`) }}</strong>
-                    <span>{{
-                      !limit
-                        ? t('studio.none')
-                        : area(
-                            key === 'rug'
-                              ? plan.rugArea
-                              : key === 'curtain'
-                                ? (limit * plan.windowPercent) / 100
-                                : limit
-                          )
-                    }}</span>
-                  </label>
-                  @if (plan[key] && limit) {
-                    @if (key === 'rug') {
-                      <input
-                        type="range"
-                        min="0.1"
-                        [max]="limit"
-                        step="0.1"
-                        [value]="plan.rugArea"
-                        [attr.aria-label]="t('studio.rugSize')"
-                        (input)="comparison.change({ rugArea: $any($event.target).valueAsNumber })"
-                      />
-                    } @else if (key === 'curtain') {
-                      <small>{{ t('studio.coverage') }} · {{ plan.windowPercent }}%</small>
-                      <input
-                        type="range"
-                        min="5"
-                        max="100"
-                        step="5"
-                        [value]="plan.windowPercent"
-                        [attr.aria-label]="t('studio.coverage')"
-                        (input)="
-                          comparison.change({ windowPercent: $any($event.target).valueAsNumber })
-                        "
-                      />
-                    } @else if (key === 'panel') {
-                      <small>{{ t('studio.panels', { count: panelCount(limit) }) }}</small>
-                    }
-                  }
-                </section>
-              }
-            }
-            @if (options.invalid) {
-              <p role="alert">{{ t('studio.invalid') }}</p>
-            }
-            @if (options.result; as result) {
-              <strong aria-live="polite">{{
-                t('fix.preview', {
-                  before: roundTime(result.before.tMid),
-                  after: roundTime(result.after.tMid),
-                })
-              }}</strong>
-              @if (result.weakBass) {
-                <p>{{ t('fix.bass') }}</p>
-              }
-            }
-            <small>{{ t('fix.unchecked') }}</small>
+    @if (!listening()) {
+      @let options = comparison.proposed();
+      @if (options && !menu() && !editor.selection()) {
+        <button class="notice improve" (click)="open('improvements')">
+          {{ t('studio.changes') }} ＋
+        </button>
+      }
+      @if (comparison.paused() && options) {
+        <button class="notice paused" (click)="open('improvements')">
+          {{ t('studio.paused') }}
+        </button>
+      } @else if (omitted()) {
+        <button class="notice" (click)="open('report')">{{ t('studio.omitted') }}</button>
+      }
+      @if (menu() || editor.selection()) {
+        <aside class="inspector" [class.proposal]="menu() === 'improvements'">
+          <div class="top">
+            <strong>{{
+              t(
+                menu() === 'improvements'
+                  ? 'studio.changes'
+                  : menu() === 'report'
+                    ? 'studio.analysis'
+                    : 'studio.edit'
+              )
+            }}</strong><button (click)="close()" [attr.aria-label]="t('studio.close')">✕</button>
           </div>
-        } @else {
-          <app-properties-panel [includeEstimate]="false" />
-          @if (!editor.selection()) {
-            <div class="grid gap-2 p-4">
-              <button class="btn" (click)="backToForm()">{{ t('studio.custom') }}</button>
-              <button class="btn" (click)="startOver()">{{ t('studio.reset') }}</button>
-              @if (demo.previous?.doc) {
-                <button class="btn" (click)="startOver(true)">{{ t('studio.previous') }}</button>
+          @if (menu() === 'report') {
+            <app-reverb-card />
+          } @else if (menu() === 'improvements' && options) {
+            @let plan = comparison.proposal();
+            <div class="controls">
+              @for (key of treatments; track key) {
+                @let limit = options.limits[key] ?? 0;
+                @if (key !== 'carpet' || limit || plan[key]) {
+                  <section>
+                    <label>
+                      <input
+                        type="checkbox"
+                        [checked]="plan[key]"
+                        [disabled]="!limit && !plan[key]"
+                        (change)="toggle(key, $event)"
+                      />
+                      <strong>{{ t(`model.${key}`) }}</strong>
+                      <span>{{
+                        !limit
+                          ? t('studio.none')
+                          : area(
+                              key === 'rug'
+                                ? plan.rugArea
+                                : key === 'curtain'
+                                  ? (limit * plan.windowPercent) / 100
+                                  : limit
+                            )
+                      }}</span>
+                    </label>
+                    @if (plan[key] && limit) {
+                      @if (key === 'rug') {
+                        <input
+                          type="range"
+                          min="0.1"
+                          [max]="limit"
+                          step="0.1"
+                          [value]="plan.rugArea"
+                          [attr.aria-label]="t('studio.rugSize')"
+                          (input)="
+                            comparison.change({ rugArea: $any($event.target).valueAsNumber })
+                          "
+                        />
+                      } @else if (key === 'curtain') {
+                        <small>{{ t('studio.coverage') }} · {{ plan.windowPercent }}%</small>
+                        <input
+                          type="range"
+                          min="5"
+                          max="100"
+                          step="5"
+                          [value]="plan.windowPercent"
+                          [attr.aria-label]="t('studio.coverage')"
+                          (input)="
+                            comparison.change({ windowPercent: $any($event.target).valueAsNumber })
+                          "
+                        />
+                      } @else if (key === 'panel') {
+                        <small>{{ t('studio.panels', { count: panelCount(limit) }) }}</small>
+                      }
+                    }
+                  </section>
+                }
               }
-              <a routerLink="/login">{{ t('demo.signIn') }}</a>
+              @if (options.invalid) {
+                <p role="alert">{{ t('studio.invalid') }}</p>
+              }
+              @if (options.result; as result) {
+                <strong aria-live="polite">{{
+                  t('fix.preview', {
+                    before: roundTime(result.before.tMid),
+                    after: roundTime(result.after.tMid),
+                  })
+                }}</strong>
+                @if (result.weakBass) {
+                  <p>{{ t('fix.bass') }}</p>
+                }
+              }
+              <small>{{ t('fix.unchecked') }}</small>
             </div>
+          } @else {
+            <app-properties-panel [includeEstimate]="false" />
+            @if (!editor.selection()) {
+              <div class="grid gap-2 p-4">
+                <button class="btn" (click)="backToForm()">{{ t('studio.custom') }}</button>
+                <button class="btn" (click)="startOver()">{{ t('studio.reset') }}</button>
+                @if (demo.previous?.doc) {
+                  <button class="btn" (click)="startOver(true)">{{ t('studio.previous') }}</button>
+                }
+                <a routerLink="/login">{{ t('demo.signIn') }}</a>
+              </div>
+            }
           }
-        }
-      </aside>
+        </aside>
+      }
     }
   </main>
 } @else {

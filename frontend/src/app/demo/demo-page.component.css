@@ -171,3 +171,32 @@
     max-height: calc(100% - 192px);
   }
 }
+.bar select {
+  cursor: pointer;
+  background: #e6eee9;
+  color: #184d40;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+@media (max-width: 620px) {
+  .bar strong {
+    display: none;
+  }
+  .bar {
+    font-size: 12px;
+    left: 6px;
+    right: 6px;
+    gap: 2px;
+  }
+  .bar select {
+    max-width: 32%;
+    padding: 8px 2px;
+  }
+  .bar button {
+    padding: 7px 4px;
+  }
+  .bar select:only-of-type:last-child {
+    max-width: 100%;
+  }
+}

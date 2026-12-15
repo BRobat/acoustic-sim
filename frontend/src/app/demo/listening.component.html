@@ -1,0 +1,55 @@
+<canvas
+  #canvas
+  aria-label="Listening room with two speakers and a green listening position"
+></canvas>
+<section class="metric" aria-live="polite">
+  <small>Music clarity · C80 at 1 kHz</small>
+  <strong>{{ db(result().bands[3]) }}</strong>
+  <b [class.blocked]="!result().direct">{{
+    result().direct ? 'Direct path clear' : 'Bookcase blocks direct sound'
+  }}</b>
+  @if (layout() !== 1) {
+    <span>{{ db(change()) }} vs room divider</span>
+  }
+  <details>
+    <summary>How to read this</summary>
+    <p>
+      Higher C80 means more sound energy arrives in the first 80 ms relative to later reflections. A
+      clear path alone may make little difference.
+    </p>
+    @for (hz of bands; track hz; let i = $index) {
+      <div>
+        {{ hz }} Hz <b>{{ db(result().bands[i]) }}</b>
+      </div>
+    }
+    <p>
+      Precomputed geometric simulation at ear height, one omnidirectional speaker at a time. The
+      cabinet and bookcase are solid plywood boxes. Generic material values are unverified. Small
+      changes may be simulation noise.
+    </p>
+  </details>
+</section>
+<section class="settings">
+  <small>Speaker</small>
+  <div>
+    @for (label of ['Left', 'Right']; track label; let i = $index) {
+      <button [attr.aria-pressed]="speaker() === i" (click)="speaker.set(i)">{{ label }}</button>
+    }
+  </div>
+  <small>Listening position</small>
+  <div>
+    @for (label of ['Centre', 'Off-centre']; track label; let i = $index) {
+      <button [attr.aria-pressed]="seat() === i" (click)="seat.set(i)">{{ label }}</button>
+    }
+  </div>
+</section>
+<footer>
+  <small>Compare bookcase layouts · Simulated estimates</small>
+  <section>
+    @for (label of layouts; track label; let i = $index) {
+      <button [attr.aria-pressed]="layout() === i" (click)="layout.set(i)">
+        {{ label }}<span>{{ db(channel(i).bands[3]) }}</span>
+      </button>
+    }
+  </section>
+</footer>

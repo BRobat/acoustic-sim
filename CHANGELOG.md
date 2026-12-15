@@ -4,6 +4,13 @@ Short notes per shippable step. Newest first.
 
 ## Unreleased
 
+### Listening room and contact during drags
+
+- Compare simulated music clarity for three layouts, two speakers and two listening positions.
+  The living-room design and proposal survive room switches.
+- Stop furniture and group drags at walls or other furniture. Check moving walls and their
+  neighbours against furniture at each snap step.
+
 ### Living room comparisons
 
 - Switch between Empty, Furnished and Improved without changing the camera or undo history.

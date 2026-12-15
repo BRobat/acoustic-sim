@@ -34,6 +34,18 @@ Select **Acoustics & PDF** to review and export the current view. The improved r
 the proposal against the furnished design. Unrated typed furnishings displace air but contribute
 no absorption. Check the material assumptions and placement before specifying products.
 
+Use the room selector to open **Listening room**. Compare **Room divider** and **Along wall**
+with the same speaker and seat, then try the other channel. The green marker represents ear
+height. Expand **How to read this** for all six C80 bands and the simulation assumptions.
+These are fixed, precomputed comparisons. See [the calculation notes](docs/listening-room.md)
+for how to regenerate them. The living room stays editable and retains its proposal.
+
+In the living room, select a wall or item of furniture, then drag. Walls stop at the last
+clear grid position. Furniture stops at the first contact with a wall or another item.
+Alt-drag adjusts height. Corner drags, numeric edits, rotations and resizing still rely on
+the existing geometry checks. Empty is a view of the same room, so the furniture in the
+furnished design still limits wall movement.
+
 ```bash
 cd frontend && npm ci && npm start
 ```

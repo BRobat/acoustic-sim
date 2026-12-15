@@ -123,6 +123,16 @@ export function interiorModel(f: Furniture, base: number) {
       }
     }
     g.scale.set(f.width / 1.02, f.height / 2, f.depth / 0.36);
+  } else if (f.id === 'listening-console') {
+    for (const x of [-0.8, 0.8])
+      for (const z of [-0.16, 0.16]) box(dark, x, 0.06, z, 0.07, 0.12, 0.07);
+    box(dark, 0, 0.305, 0, f.width, 0.39, f.depth, 0.018);
+    box(oak, 0, 0.505, 0, f.width, 0.03, f.depth, 0.01);
+    for (const x of [-0.65, 0.65]) box(oak, x, 0.3, 0.23, 0.635, 0.35, 0.025, 0.01);
+    for (const y of [0.23, 0.37]) {
+      box(0x282e31, 0, y, 0.19, 0.56, 0.11, 0.095, 0.01);
+      box(0x83cfba, 0.19, y, 0.24, 0.065, 0.016, 0.009);
+    }
   } else if (f.id === 'demo-table') {
     for (const x of [-0.44, 0.44])
       piece(g, new CylinderGeometry(0.22, 0.24, 0.34, 32), dark, x, 0.17, 0);
@@ -183,4 +193,28 @@ export function fabricPanels(centres: { x: number; y: number }[], inward: number
     group.add(panel);
   });
   return group;
+}
+
+export function loudspeaker(active: boolean) {
+  const g = new Group();
+  const graphite = 0x262b30;
+  block(g, graphite, 0, 0.025, 0, 0.44, 0.05, 0.4, 0.02);
+  block(g, graphite, 0, 0.29, 0, 0.12, 0.54, 0.12);
+  block(g, dark, 0, 0.86, 0, 0.37, 0.68, 0.35, 0.018);
+  block(g, graphite, 0, 0.86, 0.177, 0.34, 0.65, 0.022, 0.01);
+  for (const [y, r] of [
+    [0.76, 0.126],
+    [1, 0.062],
+  ]) {
+    for (const [scale, colour, z] of [
+      [1, 0x15191b, 0.19],
+      [0.85, 0xb7aa94, 0.202],
+      [0.4, graphite, 0.213],
+    ]) {
+      piece(g, new CylinderGeometry(r * scale, r * scale, 0.019, 32), colour, 0, y, z).rotation.x =
+        Math.PI / 2;
+    }
+  }
+  if (active) piece(g, new CylinderGeometry(0.36, 0.36, 0.016, 48), 0x298d77, 0, 0.01, 0);
+  return g;
 }
