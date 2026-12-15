@@ -1,3 +1,4 @@
+import { isSpeaker, stereoPaths } from './room-model/stereo';
 import { Injectable, computed, inject, linkedSignal, signal, InjectionToken } from '@angular/core';
 import {
   TARGETS,
@@ -59,8 +60,22 @@ export class TreatmentPreviewService {
   readonly studio = inject(STUDIO, { optional: true });
   readonly stage = signal<Stage>('furnished');
   readonly proposal = signal<Proposal>(initialProposal);
-  readonly shell = computed(() => ({ ...this.store.room(), furniture: [] }));
+  readonly shell = computed(() => ({
+    ...this.store.room(),
+    furniture: this.store.room().furniture.filter(isSpeaker),
+  }));
   readonly doc = computed(() => (this.stage() === 'empty' ? this.shell() : this.store.room()));
+  readonly showPaths = signal(false);
+  readonly paths = computed(() =>
+    this.studio
+      ? stereoPaths(
+          this.doc(),
+          this.stage() === 'empty',
+          !!this.active() || this.paused(),
+          this.store.room(),
+        )
+      : [],
+  );
   readonly empty = computed(() => this.analyse(this.shell()));
   readonly furnished = computed(() => this.analyse(this.store.room()));
   readonly baseline = computed(() => (this.stage() === 'empty' ? this.empty() : this.furnished()));

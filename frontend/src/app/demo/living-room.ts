@@ -1,3 +1,4 @@
+import { pair } from '../editor/room-model/stereo';
 import { BUILT_IN } from '../core/api/built-in-materials';
 import { quickRoomDoc } from '../editor/room-model/quick-room';
 import { Furniture, isRejection, RoomDoc } from '../editor/room-model/types';
@@ -47,6 +48,7 @@ export function livingRoom(): RoomDoc {
       item('table', 'Coffee table', 2.24, 2.36, 1.35, 0.76, 0.39, -90),
       item('armchair', 'Armchair', 3.65, 3.35, 0.94, 0.9, 0.88, 131),
       item('bookshelf-full', 'Bookshelf', 4.98, 0.24, 1.05, 0.36, 2.04),
+      ...pair,
     ],
   };
 }

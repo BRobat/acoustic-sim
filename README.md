@@ -34,6 +34,10 @@ Select **Acoustics & PDF** to review and export the current view. The improved r
 the proposal against the furnished design. Unrated typed furnishings displace air but contribute
 no absorption. Check the material assumptions and placement before specifying products.
 
+In the living room, expand **Music clarity** to see both speaker paths to the armchair.
+Select a speaker and drag to reposition it. Empty and Furnished have precomputed C80
+values for the original layouts. Other layouts show live distances and furniture obstructions.
+
 Use the room selector to open **Listening room**. Compare **Room divider** and **Along wall**
 with the same speaker and seat, then try the other channel. The green marker represents ear
 height. Expand **How to read this** for all six C80 bands and the simulation assumptions.

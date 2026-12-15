@@ -82,7 +82,7 @@ export const UI_MESSAGES_EN = {
   'studio.reset': 'Reset furnished room',
   'studio.previous': 'Restore earlier demo room',
   'studio.return': 'Back to the model',
-  'studio.omitted': 'Unrated furniture affects volume only · Details',
+  'studio.omitted': 'Echo excludes unrated absorption · Details',
   'studio.echo': 'Echo',
   'model.details': 'Acoustic details and sources',
   'model.options': 'Treatment details and sources',

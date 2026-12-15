@@ -56,6 +56,7 @@ export class SceneManager {
   private view: EditorView | null = null;
   private hover: string | null = null;
   private lastRoom: EditorView['room'] | null = null;
+  private lastPaths: EditorView['paths'];
   private lastCoverage: EditorView['coverage'];
   private lastMaterials: unknown = null;
   private framed = false;
@@ -296,12 +297,13 @@ export class SceneManager {
     if (!v || !this.renderer) return;
     const doc = v.room;
     const last = this.lastRoom;
-    const changed = v.coverage !== this.lastCoverage;
+    const changed = v.coverage !== this.lastCoverage || v.paths !== this.lastPaths;
     if (changed || doc !== last || v.materials !== this.lastMaterials) {
       if (changed || !last || doc.walls !== last.walls || doc.vertices !== last.vertices || doc.holes !== last.holes || doc.height !== last.height ||
           doc.floor !== last.floor || doc.ceiling !== last.ceiling || doc.furniture !== last.furniture ||
           v.materials !== this.lastMaterials) {
-        this.roomLayer.build(doc, v.materialColour, v.coverage,this.showcase);
+        this.roomLayer.build(doc, v.materialColour, v.coverage,this.showcase,v.paths);
+        this.lastPaths=v.paths;
         this.lastCoverage=v.coverage;
       }
       this.objectsLayer.update(doc);

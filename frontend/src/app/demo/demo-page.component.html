@@ -45,6 +45,50 @@
       }
     </nav>
     @if (!listening()) {
+      @let paths = comparison.paths();
+      @if (paths.length) {
+        <section class="clarity">
+          <button
+            [attr.aria-expanded]="comparison.showPaths()"
+            (click)="comparison.showPaths.set(!comparison.showPaths())"
+          >
+            <span
+              >Music clarity · C80 <b>{{ comparison.showPaths() ? '−' : '+' }}</b></span
+            >
+            @for (path of paths; track path.side) {
+              <span
+                >{{ path.side }}
+                <strong>{{
+                  path.c80 === null ? path.distance.toFixed(2) + ' m' : path.c80.toFixed(1) + ' dB'
+                }}</strong></span
+              >
+            }
+            <small>{{
+              paths[0].c80 === null
+                ? 'Speaker distance · C80 unavailable'
+                : '1 kHz · Armchair position'
+            }}</small>
+          </button>
+          @if (comparison.showPaths()) {
+            <div>
+              @for (path of paths; track path.side) {
+                <p>
+                  {{ path.side }} · {{ path.distance.toFixed(2) }} m ·
+                  {{ path.blocked ? 'Furniture in path' : 'No furniture in path' }}
+                </p>
+              }
+              <p>Higher C80 means more early sound relative to late reflections.</p>
+              <p>
+                {{
+                  paths[0].c80 === null
+                    ? 'This layout has no matching simulation. Lines show geometry only.'
+                    : 'Simulated per speaker with plywood cabinets and perfectly reflective unrated furniture. Material data is unverified.'
+                }}
+              </p>
+            </div>
+          }
+        </section>
+      }
       @let options = comparison.proposed();
       @if (options && !menu() && !editor.selection()) {
         <button class="notice improve" (click)="open('improvements')">

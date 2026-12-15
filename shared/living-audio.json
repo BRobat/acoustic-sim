@@ -1,0 +1,178 @@
+{
+  "length": 5.6,
+  "width": 4.4,
+  "height": 2.8,
+  "speakers": [
+    {
+      "x": 1.52,
+      "y": 1,
+      "z": 0.9
+    },
+    {
+      "x": 4.04,
+      "y": 1,
+      "z": 0.9
+    }
+  ],
+  "seats": [
+    {
+      "x": 3.65,
+      "y": 1.15,
+      "z": 3.35
+    }
+  ],
+  "results": [
+    {
+      "furniture": [
+        {
+          "id": "speaker-left",
+          "name": "Left speaker",
+          "materialId": "plywood-panelling",
+          "x": 1.52,
+          "z": 0.62,
+          "width": 0.44,
+          "depth": 0.42,
+          "height": 1.2,
+          "yawDeg": 0
+        },
+        {
+          "id": "speaker-right",
+          "name": "Right speaker",
+          "materialId": "plywood-panelling",
+          "x": 4.04,
+          "z": 0.62,
+          "width": 0.44,
+          "depth": 0.42,
+          "height": 1.2,
+          "yawDeg": 0
+        }
+      ],
+      "channels": [
+        [
+          {
+            "direct": true,
+            "bands": [
+              -0.96,
+              -1.66,
+              -1.1,
+              -1.32,
+              -0.46,
+              1.38
+            ]
+          }
+        ],
+        [
+          {
+            "direct": true,
+            "bands": [
+              -0.85,
+              -1.55,
+              -0.99,
+              -1.2,
+              -0.34,
+              1.52
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "furniture": [
+        {
+          "id": "sofa",
+          "name": "Sofa",
+          "materialId": "reflector",
+          "x": 0.66,
+          "z": 2.38,
+          "width": 2.68,
+          "depth": 1,
+          "height": 0.9,
+          "yawDeg": -90
+        },
+        {
+          "id": "table",
+          "name": "Coffee table",
+          "materialId": "plywood-panelling",
+          "x": 2.24,
+          "z": 2.36,
+          "width": 1.35,
+          "depth": 0.76,
+          "height": 0.39,
+          "yawDeg": -90
+        },
+        {
+          "id": "armchair",
+          "name": "Armchair",
+          "materialId": "reflector",
+          "x": 3.65,
+          "z": 3.35,
+          "width": 0.94,
+          "depth": 0.9,
+          "height": 0.88,
+          "yawDeg": 131
+        },
+        {
+          "id": "bookshelf-full",
+          "name": "Bookshelf",
+          "materialId": "reflector",
+          "x": 4.98,
+          "z": 0.24,
+          "width": 1.05,
+          "depth": 0.36,
+          "height": 2.04,
+          "yawDeg": 0
+        },
+        {
+          "id": "speaker-left",
+          "name": "Left speaker",
+          "materialId": "plywood-panelling",
+          "x": 1.52,
+          "z": 0.62,
+          "width": 0.44,
+          "depth": 0.42,
+          "height": 1.2,
+          "yawDeg": 0
+        },
+        {
+          "id": "speaker-right",
+          "name": "Right speaker",
+          "materialId": "plywood-panelling",
+          "x": 4.04,
+          "z": 0.62,
+          "width": 0.44,
+          "depth": 0.42,
+          "height": 1.2,
+          "yawDeg": 0
+        }
+      ],
+      "channels": [
+        [
+          {
+            "direct": true,
+            "bands": [
+              -0.19,
+              -1,
+              -0.72,
+              -1.1,
+              -0.2,
+              1.63
+            ]
+          }
+        ],
+        [
+          {
+            "direct": true,
+            "bands": [
+              -0.14,
+              -0.95,
+              -0.67,
+              -1.05,
+              -0.15,
+              1.66
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

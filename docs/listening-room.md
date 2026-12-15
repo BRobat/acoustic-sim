@@ -40,3 +40,28 @@ Results are indexed by layout, channel, seat and frequency from 125 Hz to 4 kHz.
 The browser selects matching results synchronously. Changing these fixed layouts requires
 regeneration. Free placement would require recalculation for every changed input.
 The frontend tests cross-check the paths against the rendered furniture footprints.
+
+## Stereo in the editable living room
+
+The living room has its own pair and armchair listener. Select **Music clarity** to
+show straight lines to ear height. The distances update as the speakers or armchair
+move. The obstruction check uses the furniture boxes and does not model diffraction.
+Empty retains the test pair and the ear position for comparison.
+
+Regenerate the two living-room reference simulations from the repository root.
+
+```sh
+dotnet run --project backend/tools/ListeningDemo -c Release -- --living
+```
+
+The living-room fixture in `shared/living-audio.json` includes the window, door, speaker
+cabinets, and the original furniture dimensions in the furnished case. The sound sources
+sit 7 cm in front of the cabinet boxes. The listener is 27 cm above the armchair box.
+The cabinets and coffee table use the library plywood proxy. Unrated furniture is treated
+as perfectly reflective geometry with no assigned absorption. These idealisations and the
+unverified material data limit the precision of small differences.
+
+The card displays the simulated 1 kHz band for each speaker only when the design matches
+the corresponding reference. Changing the room, moving the listener, or previewing a
+treatment can leave no matching simulation. The card then shows geometric distances in
+metres and marks C80 unavailable. The echo calculation remains independent.

@@ -65,6 +65,7 @@ export class SceneService {
       () => {
         const view = {
           room: this.previews.doc(),
+          paths: this.previews.showPaths() ? this.previews.paths() : undefined,
           coverage:this.editor.mode()==="edit"?this.previews.coverage():undefined,
           materials: this.materials.materials(),
           materialColour: (id: string) => this.materials.colour(id),

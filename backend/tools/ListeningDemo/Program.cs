@@ -16,13 +16,33 @@ var materials = library.GetProperty("materials").EnumerateArray().ToDictionary(
     x => new MaterialProps(x.GetProperty("key").GetString()!, x.GetProperty("name").GetString()!,
         x.GetProperty("absorption").Deserialize<double[]>()!, x.GetProperty("scattering").GetDouble()));
 const string wall = "plaster-on-masonry", wood = "plywood-panelling";
-const double length = 5.6, width = 4.8, height = 2.8;
+bool living = args.Contains("--living");
+const double length = 5.6, height = 2.8;
+double width = living ? 4.4 : 4.8;
 const int rays = 100000;
 Vec3[] speakers = [new(1.35, 1, 0.72), new(4.25, 1, 0.72)];
 Vec3[] seats = [new(2.8, 1.15, 3.65), new(3.65, 1.15, 3.65)];
 Furniture console = new("console", "Media cabinet", wood, 2.8, 0.36, 1.95, 0.46, 0.52);
 Furniture shelf = new("shelf", "Bookcase", wood, 1.95, 1.95, 1.35, 0.36, 1.9);
 Furniture[][] layouts = [[], [console, shelf], [console, shelf with { X = 0.25, Z = 2.4, YawDeg = -90 }]];
+if (living)
+{
+    // Treat unrated furnishings as reflective obstructions without assigning absorption ratings.
+    materials["reflector"] = new("reflector", "Ideal reflector", new double[6], 0);
+    speakers = [new(1.52, 1, 0.9), new(4.04, 1, 0.9)];
+    seats = [new(3.65, 1.15, 3.35)];
+    Furniture[] pair = [
+        new("speaker-left", "Left speaker", wood, 1.52, 0.62, 0.44, 0.42, 1.2),
+        new("speaker-right", "Right speaker", wood, 4.04, 0.62, 0.44, 0.42, 1.2)
+    ];
+    layouts = [pair, [
+        new("sofa", "Sofa", "reflector", 0.66, 2.38, 2.68, 1, 0.9, -90),
+        new("table", "Coffee table", wood, 2.24, 2.36, 1.35, 0.76, 0.39, -90),
+        new("armchair", "Armchair", "reflector", 3.65, 3.35, 0.94, 0.9, 0.88, 131),
+        new("bookshelf-full", "Bookshelf", "reflector", 4.98, 0.24, 1.05, 0.36, 2.04),
+        .. pair
+    ]];
+}
 var results = new List<object>();
 
 // Check the metric independently with three impulses, split 80 ms after a delayed onset.
@@ -46,6 +66,17 @@ foreach (var furniture in layouts)
             [new("s", "Speaker", source, SourcePattern.Omni, 0, 0, new(90, SpectrumPreset.Pink, null))],
             seats.Select((p, i) => new Receiver($"r{i}", "Seat", p)).ToArray(),
             new(20, 50, [40, 35, 30, 25, 20, 18]), new(1.2), Furniture: furniture);
+        if (living)
+            g = g with
+            {
+                SchemaVersion = 5,
+                Walls = [
+                    new("w1", wall, [new("window", "window", "glass-ordinary-window", 1.3, 0.45, 3, 2)]),
+                    g.Walls[1],
+                    new("w3", wall, [new("door", "door", wood, 2.35, 0, 0.9, 2)]),
+                    g.Walls[3]
+                ]
+            };
         var room = RoomModel.Build(g, materials);
         var settings = SettingsResolver.Resolve(SimulationPreset.Standard, null, g, room, new(1, 0.02, 64, 0), null).Settings
             with
@@ -55,7 +86,7 @@ foreach (var furniture in layouts)
         channels.Add(output.Metadata.Receivers.Select((r, i) =>
         {
             var direct = images.ArrivalsAt(seats[i]).Any();
-            if (direct != !(furniture == layouts[1] && source == speakers[0]))
+            if (direct != (living || furniture != layouts[1] || source != speakers[0]))
                 throw new Exception("Unexpected direct path");
             var bands = r.Bands.C80.Select(v => Math.Round(v ?? throw new Exception("Missing C80"), 2)).ToArray();
             Console.WriteLine($"{results.Count} {source.X} {i} {direct} {bands[3]}");
@@ -64,4 +95,4 @@ foreach (var furniture in layouts)
     }
     results.Add(new { furniture, channels });
 }
-File.WriteAllText("shared/listening.json", JsonSerializer.Serialize(new { length, width, height, speakers, seats, results }, json) + "\n");
+File.WriteAllText(living ? "shared/living-audio.json" : "shared/listening.json", JsonSerializer.Serialize(new { length, width, height, speakers, seats, results }, json) + "\n");

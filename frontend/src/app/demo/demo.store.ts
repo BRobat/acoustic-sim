@@ -1,3 +1,4 @@
+import { addStereo } from '../editor/room-model/stereo';
 import { Injectable, signal } from '@angular/core';
 import { BUILT_IN } from '../core/api/built-in-materials';
 import { QuickOpening, QuickRoomInput } from '../editor/room-model/quick-room';
@@ -11,6 +12,7 @@ export interface DemoForm extends QuickRoomInput {
 export type DemoStep = 'describe' | 'review';
 
 interface Saved {
+  readonly stereoChecked?: boolean;
   readonly version: 1;
   readonly step: DemoStep;
   readonly form: DemoForm;
@@ -53,7 +55,7 @@ export class DemoStore {
       this.form.set(
         isRoomTypeId(form.roomType) ? form : { ...form, roomType: DEFAULT_DEMO_FORM.roomType },
       );
-      this.doc.set(saved.doc);
+      this.doc.set(saved.doc && !saved.stereoChecked ? addStereo(saved.doc) : saved.doc);
       this.step.set(saved.doc ? saved.step : 'describe');
     }
   }
@@ -97,7 +99,13 @@ export class DemoStore {
   }
 
   private save(): void {
-    const value: Saved = { version: 1, step: this.step(), form: this.form(), doc: this.doc() };
+    const value: Saved = {
+      version: 1,
+      stereoChecked: true,
+      step: this.step(),
+      form: this.form(),
+      doc: this.doc(),
+    };
     try {
       localStorage.setItem(KEY, JSON.stringify(value));
     } catch {

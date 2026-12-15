@@ -1,3 +1,4 @@
+import { isSpeaker } from '../../editor/room-model/stereo';
 import { PANEL } from '../../editor/room-model/wall-panels';
 import {
   BoxGeometry,
@@ -71,6 +72,12 @@ export function interiorModel(f: Furniture, base: number) {
   const g = new Group();
   g.position.set(f.x, base, f.z);
   g.rotation.y = (-f.yawDeg * Math.PI) / 180;
+  if (isSpeaker(f)) {
+    const cabinet = loudspeaker(false);
+    cabinet.scale.set(f.width / 0.44, f.height / 1.2, f.depth / 0.42);
+    g.add(cabinet);
+    return g;
+  }
   const box = block.bind(null, g);
   const chair = f.furnishingType === 'armchair';
   if (chair || f.furnishingType === 'sofa') {

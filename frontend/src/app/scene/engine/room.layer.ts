@@ -14,6 +14,7 @@ import {
   ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
+  Line, LineDashedMaterial, SphereGeometry,
   LineBasicMaterial,
   LineSegments,
   Matrix4,
@@ -178,11 +179,25 @@ export class RoomLayer {
   }
 
   /** Rebuilds all meshes; cheap with this few surfaces. */
-  build(doc: RoomDoc, colour: (materialId: string) => string, coverage:EditorView['coverage']=[],showcase=false): void {
+  build(doc: RoomDoc, colour: (materialId: string) => string, coverage:EditorView['coverage']=[],showcase=false,paths:EditorView['paths']=[]): void {
     this.showcase=showcase;
     this.clear();
     this.coverage=new Map(coverage.map(c=>[c.id,c.area]));
     this.doc = doc;
+    if(paths.length){
+      const point=new Mesh(new SphereGeometry(.065,20,16),new MeshStandardMaterial({color:0x148070}));
+      point.position.copy(paths[0].seat);
+      point.raycast=()=>undefined;
+      this.group.add(point);
+      for(const path of paths){
+        const line=new Line(new BufferGeometry().setFromPoints([new Vector3().copy(path.source),point.position]),new LineDashedMaterial({
+          color:path.blocked?0xb34b23:0x006d58,dashSize:.09,gapSize:.045
+        }));
+        line.computeLineDistances();
+        line.raycast=()=>undefined;
+        this.group.add(line);
+      }
+    }
     const shape = roomShape(doc);
     const c = boundsCentre(bounds(doc.vertices));
     this.centre.set(c.x, (shape.minY + shape.maxY) / 2, c.z);

@@ -25,7 +25,10 @@ describe('Designer comparisons', () => {
     const result = preview.active()!;
     expect(result.option.parts.map((p) => p.area)).toEqual([4, 3]);
     preview.stage.set('empty');
-    expect(preview.doc().furniture).toEqual([]);
+    expect(preview.doc().furniture.map((f) => f.id)).toEqual([
+      'demo-speaker-left',
+      'demo-speaker-right',
+    ]);
     expect(preview.doc().walls).toBe(furnished.walls);
     expect(preview.baseline()).toBe(preview.empty());
     expect(preview.coverage()).toBeUndefined();
