@@ -4,11 +4,17 @@ import { furnitureFits } from './furniture';
 import { ceilingOver, furnitureExtent, toBoxLocal } from './panel-layout';
 import { isSplit, type Furniture, type RoomDoc, type Vec3 } from './types';
 
-export const pair = audio.results[0].furniture.map((f) => ({
+// Keep the default model and the C80 reference geometry in one place.
+export const furnishedLayout: readonly Furniture[] = audio.results[1].furniture.map((f) => ({
   ...f,
   id: 'demo-' + f.id,
   materialId: BUILT_IN.woodPanel,
+  furnishingType: f.materialId === 'reflector' ? f.id : undefined,
 }));
+export const pair = furnishedLayout.filter(
+  (f) => f.id === 'demo-speaker-left' || f.id === 'demo-speaker-right',
+);
+
 export function isSpeaker(f: Furniture) {
   return pair.some((s) => s.id === f.id);
 }
@@ -90,6 +96,31 @@ function matches(doc: RoomDoc, index: number) {
       ),
     )
   );
+}
+
+// Only move the previous untouched example. A moved or resized item, a
+// changed finish, or a custom shell keeps the user's existing arrangement.
+export function updateBaseLayout(doc: RoomDoc): RoomDoc {
+  const prior: Record<string, number[]> = {
+    'demo-table': [2.24, 2.36, -90],
+    'demo-armchair': [3.65, 3.35, 131],
+    'demo-speaker-left': [1.52, 0.62, 0],
+    'demo-speaker-right': [4.04, 0.62, 0],
+  };
+  if (
+    !Object.entries(prior).every(([id, [x, z, yaw]]) =>
+      doc.furniture.some((f) => f.id === id && f.x === x && f.z === z && f.yawDeg === yaw),
+    )
+  )
+    return doc;
+  const updated = {
+    ...doc,
+    furniture: doc.furniture.map((f) => {
+      const ref = furnishedLayout.find((item) => item.id === f.id);
+      return ref && prior[f.id] ? { ...f, x: ref.x, z: ref.z, yawDeg: ref.yawDeg } : f;
+    }),
+  };
+  return matches(updated, 1) ? updated : doc;
 }
 
 // Clip the source-to-ear segment against an oriented box in its local frame.

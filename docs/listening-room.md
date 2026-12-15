@@ -43,8 +43,8 @@ The frontend tests cross-check the paths against the rendered furniture footprin
 
 ## Stereo in the editable living room
 
-The living room has its own pair and armchair listener. Select **Music clarity** to
-show straight lines to ear height. The distances update as the speakers or armchair
+The living room has its own pair and armchair listener. Expand **Music clarity** to
+toggle the visible lines to ear height. The distances update as the speakers or armchair
 move. The obstruction check uses the furniture boxes and does not model diffraction.
 Empty retains the test pair and the ear position for comparison.
 

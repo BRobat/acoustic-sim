@@ -29,16 +29,16 @@ if (living)
 {
     // Treat unrated furnishings as reflective obstructions without assigning absorption ratings.
     materials["reflector"] = new("reflector", "Ideal reflector", new double[6], 0);
-    speakers = [new(1.52, 1, 0.9), new(4.04, 1, 0.9)];
-    seats = [new(3.65, 1.15, 3.35)];
+    speakers = [new(4.83, 1, 1.18), new(4.92, 1, 3.56)];
+    seats = [new(2.02, 1.15, 0.68)];
     Furniture[] pair = [
-        new("speaker-left", "Left speaker", wood, 1.52, 0.62, 0.44, 0.42, 1.2),
-        new("speaker-right", "Right speaker", wood, 4.04, 0.62, 0.44, 0.42, 1.2)
+        new("speaker-left", "Left speaker", wood, 5.11, 1.18, 0.44, 0.42, 1.2, 90),
+        new("speaker-right", "Right speaker", wood, 5.20, 3.56, 0.44, 0.42, 1.2, 90)
     ];
     layouts = [pair, [
         new("sofa", "Sofa", "reflector", 0.66, 2.38, 2.68, 1, 0.9, -90),
-        new("table", "Coffee table", wood, 2.24, 2.36, 1.35, 0.76, 0.39, -90),
-        new("armchair", "Armchair", "reflector", 3.65, 3.35, 0.94, 0.9, 0.88, 131),
+        new("table", "Coffee table", wood, 2.08, 2.46, 1.35, 0.76, 0.39, -90),
+        new("armchair", "Armchair", "reflector", 2.02, 0.68, 0.94, 0.9, 0.88, 131),
         new("bookshelf-full", "Bookshelf", "reflector", 4.98, 0.24, 1.05, 0.36, 2.04),
         .. pair
     ]];

@@ -4,21 +4,21 @@
   "height": 2.8,
   "speakers": [
     {
-      "x": 1.52,
+      "x": 4.83,
       "y": 1,
-      "z": 0.9
+      "z": 1.18
     },
     {
-      "x": 4.04,
+      "x": 4.92,
       "y": 1,
-      "z": 0.9
+      "z": 3.56
     }
   ],
   "seats": [
     {
-      "x": 3.65,
+      "x": 2.02,
       "y": 1.15,
-      "z": 3.35
+      "z": 0.68
     }
   ],
   "results": [
@@ -28,23 +28,23 @@
           "id": "speaker-left",
           "name": "Left speaker",
           "materialId": "plywood-panelling",
-          "x": 1.52,
-          "z": 0.62,
+          "x": 5.11,
+          "z": 1.18,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 0
+          "yawDeg": 90
         },
         {
           "id": "speaker-right",
           "name": "Right speaker",
           "materialId": "plywood-panelling",
-          "x": 4.04,
-          "z": 0.62,
+          "x": 5.2,
+          "z": 3.56,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 0
+          "yawDeg": 90
         }
       ],
       "channels": [
@@ -52,12 +52,12 @@
           {
             "direct": true,
             "bands": [
-              -0.96,
-              -1.66,
-              -1.1,
-              -1.32,
-              -0.46,
-              1.38
+              -0.91,
+              -1.63,
+              -1.06,
+              -1.28,
+              -0.41,
+              1.45
             ]
           }
         ],
@@ -65,12 +65,12 @@
           {
             "direct": true,
             "bands": [
-              -0.85,
-              -1.55,
-              -0.99,
-              -1.2,
-              -0.34,
-              1.52
+              -1.05,
+              -1.77,
+              -1.22,
+              -1.44,
+              -0.58,
+              1.26
             ]
           }
         ]
@@ -93,8 +93,8 @@
           "id": "table",
           "name": "Coffee table",
           "materialId": "plywood-panelling",
-          "x": 2.24,
-          "z": 2.36,
+          "x": 2.08,
+          "z": 2.46,
           "width": 1.35,
           "depth": 0.76,
           "height": 0.39,
@@ -104,8 +104,8 @@
           "id": "armchair",
           "name": "Armchair",
           "materialId": "reflector",
-          "x": 3.65,
-          "z": 3.35,
+          "x": 2.02,
+          "z": 0.68,
           "width": 0.94,
           "depth": 0.9,
           "height": 0.88,
@@ -126,23 +126,23 @@
           "id": "speaker-left",
           "name": "Left speaker",
           "materialId": "plywood-panelling",
-          "x": 1.52,
-          "z": 0.62,
+          "x": 5.11,
+          "z": 1.18,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 0
+          "yawDeg": 90
         },
         {
           "id": "speaker-right",
           "name": "Right speaker",
           "materialId": "plywood-panelling",
-          "x": 4.04,
-          "z": 0.62,
+          "x": 5.2,
+          "z": 3.56,
           "width": 0.44,
           "depth": 0.42,
           "height": 1.2,
-          "yawDeg": 0
+          "yawDeg": 90
         }
       ],
       "channels": [
@@ -150,12 +150,12 @@
           {
             "direct": true,
             "bands": [
-              -0.19,
-              -1,
-              -0.72,
-              -1.1,
-              -0.2,
-              1.63
+              -0.24,
+              -1.11,
+              -0.88,
+              -1.31,
+              -0.42,
+              1.41
             ]
           }
         ],
@@ -163,12 +163,12 @@
           {
             "direct": true,
             "bands": [
-              -0.14,
-              -0.95,
-              -0.67,
-              -1.05,
-              -0.15,
-              1.66
+              -0.32,
+              -1.17,
+              -0.94,
+              -1.36,
+              -0.47,
+              1.32
             ]
           }
         ]

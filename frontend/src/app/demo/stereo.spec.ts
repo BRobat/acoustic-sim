@@ -2,7 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { MaterialsStore } from '../core/materials.store';
 import { EditorStore } from '../editor/editor.store';
 import { STUDIO, TreatmentPreviewService } from '../editor/treatment-preview.service';
-import { addStereo, isSpeaker, pair, stereoPaths } from '../editor/room-model/stereo';
+import {
+  addStereo,
+  isSpeaker,
+  pair,
+  stereoPaths,
+  updateBaseLayout,
+} from '../editor/room-model/stereo';
 import { livingRoom } from './living-room';
 import { DemoStore } from './demo.store';
 import { livingForm } from './living-room';
@@ -49,16 +55,17 @@ it('updates path clearance and distances after moving the shelf or a speaker', (
     ...doc,
     furniture: doc.furniture.map((f) =>
       f.id === 'demo-bookshelf-full'
-        ? { ...f, x: 2.6, z: 2 }
+        ? { ...f, x: 3.65, z: 0.97 }
         : f.id === 'demo-speaker-right'
-          ? { ...f, x: 4.7 }
+          ? { ...f, x: 4.9 }
           : f,
     ),
   };
   const paths = stereoPaths(changed, false, false);
   expect(paths[0].blocked).toBe(true);
   expect(paths[1].blocked).toBe(false);
-  expect(paths[1].source.x).toBe(4.7);
+  // The cabinet faces toward the sofa along negative X.
+  expect(paths[1].source.x).toBeCloseTo(4.9 - 0.28);
   expect(paths[1].c80).toBeNull();
 });
 
@@ -80,4 +87,29 @@ it('upgrades a saved example once, preserving choices and skipping occupied posi
   } finally {
     localStorage.removeItem(key);
   }
+});
+
+it('refreshes only an untouched original layout and leaves user changes alone', () => {
+  const doc = livingRoom();
+  const oldPositions: Record<string, number[]> = {
+    'demo-table': [2.24, 2.36, -90],
+    'demo-armchair': [3.65, 3.35, 131],
+    'demo-speaker-left': [1.52, 0.62, 0],
+    'demo-speaker-right': [4.04, 0.62, 0],
+  };
+  const old = {
+    ...doc,
+    furniture: doc.furniture.map((f) => {
+      const pos = oldPositions[f.id];
+      return pos ? { ...f, x: pos[0], z: pos[1], yawDeg: pos[2] } : f;
+    }),
+  };
+  expect(updateBaseLayout(old)).toEqual(doc);
+  const edited = {
+    ...old,
+    furniture: old.furniture.map((f) => (f.id === 'demo-sofa' ? { ...f, x: 0.75 } : f)),
+  };
+  expect(updateBaseLayout(edited)).toBe(edited);
+  const resized = { ...old, height: 3.1 };
+  expect(updateBaseLayout(resized)).toBe(resized);
 });

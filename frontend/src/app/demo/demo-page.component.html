@@ -49,11 +49,11 @@
       @if (paths.length) {
         <section class="clarity">
           <button
-            [attr.aria-expanded]="comparison.showPaths()"
-            (click)="comparison.showPaths.set(!comparison.showPaths())"
+            [attr.aria-expanded]="clarityDetails()"
+            (click)="clarityDetails.set(!clarityDetails())"
           >
             <span
-              >Music clarity · C80 <b>{{ comparison.showPaths() ? '−' : '+' }}</b></span
+              >Music clarity · C80 <b>{{ clarityDetails() ? '−' : '+' }}</b></span
             >
             @for (path of paths; track path.side) {
               <span
@@ -69,8 +69,17 @@
                 : '1 kHz · Armchair position'
             }}</small>
           </button>
-          @if (comparison.showPaths()) {
+          @if (clarityDetails()) {
             <div>
+              <label class="flex items-center gap-2 mb-2 cursor-pointer"
+                ><input
+                  type="checkbox"
+                  class="accent-teal-700"
+                  [checked]="comparison.showPaths()"
+                  (change)="comparison.showPaths.set(!comparison.showPaths())"
+                />
+                Show sound paths</label
+              >
               @for (path of paths; track path.side) {
                 <p>
                   {{ path.side }} · {{ path.distance.toFixed(2) }} m ·

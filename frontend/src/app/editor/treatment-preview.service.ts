@@ -65,7 +65,7 @@ export class TreatmentPreviewService {
     furniture: this.store.room().furniture.filter(isSpeaker),
   }));
   readonly doc = computed(() => (this.stage() === 'empty' ? this.shell() : this.store.room()));
-  readonly showPaths = signal(false);
+  readonly showPaths = signal(true);
   readonly paths = computed(() =>
     this.studio
       ? stereoPaths(
@@ -143,6 +143,7 @@ export class TreatmentPreviewService {
     });
   });
   resetComparison() {
+    this.showPaths.set(true);
     this.stage.set('furnished');
     this.proposal.set(initialProposal);
   }

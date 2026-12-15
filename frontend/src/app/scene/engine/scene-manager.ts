@@ -69,6 +69,7 @@ export class SceneManager {
   private readonly sky=new HemisphereLight(0xffffff,0x334155,1.6);
   private readonly sun=new DirectionalLight(0xffffff,1.4);
   private showcase=false;
+  private livingView = false;
   constructor() {
     this.scene.background = new Color(0x0f172a);
     this.scene.add(this.sky);
@@ -93,6 +94,7 @@ export class SceneManager {
     this.detach();
     const renderer = new WebGLRenderer({ canvas, antialias: true });
     this.showcase=showcase;
+    this.livingView = showcase && port !== null;
     this.grid.visible=!showcase;
     this.scene.background=new Color(showcase?0xecebe6:0x0f172a);
     this.sky.groundColor.set(showcase?0xd4c4ae:0x334155);
@@ -200,15 +202,19 @@ export class SceneManager {
 
   // --- Commands ---
 
-  /** Points the camera at the room from the front-right, above (the `F` shortcut). */
+  /** Restore the opening angle and fit the model (the F shortcut). */
   frameRoom(): void {
     if (!this.view) return;
     const doc = this.view.room;
     const box = bounds(doc.vertices);
     const centre = new Vector3((box.minX + box.maxX) / 2, doc.height / 2, (box.minZ + box.maxZ) / 2);
     const size = Math.max(box.maxX - box.minX, box.maxZ - box.minZ, doc.height);
-    const dist = (size / 2 / Math.tan((this.camera.fov * Math.PI) / 360)) * (this.showcase?1.57:1.8);
-    const dir = new Vector3(this.showcase ? 0.62 : 0.35, this.showcase ? 0.69 : 0.75, 1).normalize();
+    const scale = this.livingView ? 1.49 : this.showcase ? 1.57 : 1.8;
+    const dist = (size / 2 / Math.tan((this.camera.fov * Math.PI) / 360)) * scale;
+    // Look over the sofa toward the stereo pair. Keep the two side walls visible.
+    const dir = this.livingView
+      ? new Vector3(-0.39, 0.915, 0.10).normalize()
+      : new Vector3(this.showcase ? 0.62 : 0.35, this.showcase ? 0.69 : 0.75, 1).normalize();
     this.camera.position.copy(centre).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.01, dist / 200);
     this.camera.far = dist * 20;

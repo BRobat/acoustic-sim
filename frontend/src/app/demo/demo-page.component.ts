@@ -46,6 +46,7 @@ import { BUILT_IN } from '../core/api/built-in-materials';
   templateUrl: './demo-page.component.html',
 })
 export class DemoPageComponent {
+  protected readonly clarityDetails = signal(false);
   protected readonly listening = signal(false);
   protected readonly demo = inject(DemoStore);
   protected readonly editor = inject(EditorStore);

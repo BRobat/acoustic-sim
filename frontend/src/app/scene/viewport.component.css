@@ -180,3 +180,11 @@ canvas:has(~ .dock) {
 :host-context(.studio) .summary:hover {
   border-color: #76aa95;
 }
+
+/* Leave the two stacked indicators above the cutaway on portrait phones. */
+@media (max-width: 620px) and (orientation: portrait) {
+  :host-context(.studio) canvas:has(~ .dock) {
+    top: 264px;
+    height: calc(100% - 370px);
+  }
+}
