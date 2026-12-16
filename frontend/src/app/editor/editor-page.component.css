@@ -1,0 +1,37 @@
+:host {
+  background: #ecebe6;
+  padding: clamp(8px, 1.2vw, 16px);
+  gap: 14px;
+  overflow: hidden;
+  --color-slate-900: #111e2a;
+  --color-slate-800: #172a38;
+  --color-sky-600: #175c50;
+  --color-sky-500: #218372;
+  --color-sky-400: #72d6bd;
+}
+aside {
+  width: min(342px, 36vw);
+  border: none;
+  border-radius: 18px;
+  box-shadow: 0 14px 40px #2223;
+  scrollbar-color: #425563 transparent;
+}
+.hints {
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  text-align: center;
+  color: #425852;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #fffefaee;
+  border: 1px solid white;
+  box-shadow: 0 6px 26px #49392615;
+}
+@media (max-width: 720px) {
+  :host > div { flex-direction: column; gap: 10px; }
+  aside { width: 100%; height: 38%; }
+  .hints { display: none; }
+}

@@ -1,0 +1,19 @@
+section {
+  margin: 12px 14px 0 0;
+  height: min(320px, 38dvh);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 6px 26px #49392615;
+}
+header {
+  background: #172a38;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+table { margin: auto; }
+th { position: sticky; top: 0; background: #111e2a; }
+td { padding-block: 7px; font-size: 14px; }
+tbody tr:hover { background: #172a38; }
+@media (max-width: 720px) {
+  section { height: 22dvh; margin-right: 0; }
+}

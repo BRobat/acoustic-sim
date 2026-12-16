@@ -1,3 +1,5 @@
+import { BUILT_IN } from '../../core/api/built-in-materials';
+import { oakTexture } from './oak-texture';
 import {
   BoxGeometry,
   BufferGeometry,
@@ -186,6 +188,13 @@ export class RoomLayer {
       const riser = s.riserOf !== undefined;
       const geom = riser ? fanGeometry(s.polygon) : panelGeometry(s);
       const mesh = new Mesh(geom, new MeshStandardMaterial({ color: colour(s.materialId), roughness: 0.9, side: DoubleSide }));
+      if (s.kind === 'floor') {
+        mesh.receiveShadow = true;
+        if (s.materialId === BUILT_IN.parquet) {
+          mesh.material.color.set(0xffffff);
+          mesh.material.map = oakTexture();
+        }
+      }
       const id = s.riserOf ?? s.id;
       mesh.userData = { id, kind: s.kind satisfies PickKind };
       let outline: LineSegments | null = null;
@@ -259,7 +268,9 @@ export class RoomLayer {
     const edges: number[] = [];
     for (const s of faces) {
       const geom = Math.abs(s.normal.y) > 0.5 ? fanGeometry(s.polygon) : verticalGeometry(s.polygon);
-      group.add(new Mesh(geom, material));
+      const face = new Mesh(geom, material);
+      face.castShadow = face.receiveShadow = true;
+      group.add(face);
       for (let i = 0; i < s.polygon.length; i++) {
         const p = s.polygon[i];
         const q = s.polygon[(i + 1) % s.polygon.length];

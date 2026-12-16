@@ -1,7 +1,6 @@
 import {
   Color,
   DirectionalLight,
-  GridHelper,
   HemisphereLight,
   PerspectiveCamera,
   Plane,
@@ -47,7 +46,6 @@ export class SceneManager {
   private readonly heatmap = new HeatmapLayer();
   private readonly wave = new WaveSliceLayer();
   private readonly rays = new RaysLayer();
-  private readonly grid = new GridHelper(40, 40, 0x334155, 0x1e293b);
 
   private interaction: SceneInteraction | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -65,14 +63,18 @@ export class SceneManager {
   };
 
   constructor() {
-    this.scene.background = new Color(0x0f172a);
-    this.scene.add(new HemisphereLight(0xffffff, 0x334155, 1.6));
-    const sun = new DirectionalLight(0xffffff, 1.4);
-    sun.position.set(6, 12, 8);
+    this.scene.background = new Color(0xecebe6);
+    this.scene.add(new HemisphereLight(0xffffff, 0xd4c4ae, 1.95));
+    const sun = new DirectionalLight(0xffffff, 1.75);
+    sun.position.set(6, 9, -3);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.normalBias = 0.014;
+    sun.shadow.radius = 4;
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+    sun.shadow.camera.updateProjectionMatrix();
     this.scene.add(sun);
-    this.grid.position.y = -0.01;
     this.scene.add(
-      this.grid,
       this.roomLayer.group,
       this.objectsLayer.group,
       this.heatmap.group,
@@ -87,6 +89,7 @@ export class SceneManager {
   attach(canvas: HTMLCanvasElement, port: EditorPort): void {
     this.detach();
     const renderer = new WebGLRenderer({ canvas, antialias: true });
+    renderer.shadowMap.enabled = true;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer = renderer;
 
@@ -191,7 +194,7 @@ export class SceneManager {
     const centre = new Vector3((box.minX + box.maxX) / 2, doc.height / 2, (box.minZ + box.maxZ) / 2);
     const size = Math.max(box.maxX - box.minX, box.maxZ - box.minZ, doc.height);
     const dist = (size / 2 / Math.tan((this.camera.fov * Math.PI) / 360)) * 1.6;
-    const dir = new Vector3(0.35, 0.75, 1).normalize();
+    const dir = new Vector3(0.62, 0.69, 1).normalize();
     this.camera.position.copy(centre).addScaledVector(dir, dist);
     this.camera.near = Math.max(0.01, dist / 200);
     this.camera.far = dist * 20;
@@ -254,6 +257,7 @@ export class SceneManager {
     if (!this.renderer || width === 0 || height === 0) return;
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
+    this.camera.zoom = Math.min(1, this.camera.aspect);
     this.camera.updateProjectionMatrix();
     this.requestRender();
   }

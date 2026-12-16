@@ -1,0 +1,52 @@
+:host {
+  position: relative;
+  z-index: 20;
+  flex-wrap: wrap;
+  height: auto;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fffefaee;
+  border: 1px solid white;
+  border-radius: 16px;
+  box-shadow: 0 6px 26px #49392615;
+  color: #253935;
+}
+a {
+  color: #177466;
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.input, nav, .btn {
+  background: transparent;
+  border-color: #dce5df;
+  border-radius: 10px;
+  color: #253935;
+}
+input.input { font-weight: 600; border-color: transparent; }
+select { max-width: 200px; }
+button { cursor: pointer; white-space: nowrap; }
+button:disabled { cursor: default; }
+nav button {
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: #425852;
+}
+.btn:hover:enabled, nav button:hover, input.input:hover {
+  background: #e4ede8;
+  color: #184d40;
+}
+.btn.btn-primary, .btn.btn-active, nav button[aria-pressed=true] {
+  background: #175c50;
+  color: white;
+}
+.btn.text-emerald-300 { color: #175c50; }
+.btn.text-red-300 { color: #a32024; }
+.relative > span { color: #586760; }
+ul, app-user-menu { color: white; }
+:host > div { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  :host { max-height: 30dvh; overflow: auto; }
+  :host > div { margin-left: 0; gap: 4px; }
+  .btn { padding: 4px 7px; }
+}
