@@ -7,6 +7,19 @@ namespace Acoustics.Domain.Tests.Geometry;
 public sealed class FurnitureShapeTests
 {
     [Fact]
+    public void Model_id_round_trips_without_changing_the_acoustic_volume()
+    {
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var box = Box("b", 4, 2, w: 1, d: 0.6, h: 0.75);
+        Assert.DoesNotContain("modelId", System.Text.Json.JsonSerializer.Serialize(box, options));
+        var sofa = box with { ModelId = "sofa" };
+        var json = System.Text.Json.JsonSerializer.Serialize(sofa, options);
+        Assert.Contains("modelId", json);
+        Assert.Equal(sofa, System.Text.Json.JsonSerializer.Deserialize<Furniture>(json, options));
+        Assert.Equal(Rectangle().WithFurniture(box).Extent(box), Rectangle().WithFurniture(sofa).Extent(sofa));
+    }
+
+    [Fact]
     public void A_box_adds_four_outward_sides_and_a_top_after_the_room_surfaces()
     {
         var shape = RoomShape.Build(Rectangle().WithFurniture(Box("b", 4, 2, w: 1, d: 0.6, h: 0.75)));

@@ -66,6 +66,26 @@ public sealed class RoomTests(ApiFactory factory)
         Assert.Contains(version["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == foam);
     }
 
+    [Fact]
+    public async Task Wall_windows_and_their_materials_survive_version_storage()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var material = (await (await client.PostAsJsonAsync("/api/materials", TestData.Material()))
+            .ExpectAsync(HttpStatusCode.Created))!["id"]!.GetValue<string>();
+        var geometry = TestData.Geometry();
+        geometry["schemaVersion"] = 5;
+        var windows = new JsonArray(new JsonObject
+        {
+            ["id"] = "window-1", ["width"] = 1.5, ["height"] = 1.2, ["sill"] = .9,
+            ["offset"] = 0, ["panes"] = 2, ["materialId"] = material
+        });
+        geometry["walls"]![0]!["windows"] = windows;
+        var id = await CreateRoomAsync(client, geometry: geometry);
+        var version = (await (await client.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.OK))!;
+        Assert.True(JsonNode.DeepEquals(windows, version["geometry"]!["walls"]![0]!["windows"]));
+        Assert.Contains(version["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == material);
+    }
+
     // ── Furniture (schema version 4) ──
 
     [Fact]
@@ -83,6 +103,19 @@ public sealed class RoomTests(ApiFactory factory)
 
         var version = (await (await client.GetAsync($"/api/rooms/{id}/versions/1")).ExpectAsync(HttpStatusCode.OK))!;
         Assert.Contains(version["materialsSnapshot"]!.AsArray(), m => m!["id"]!.GetValue<string>() == foam);
+    }
+
+    [Fact]
+    public async Task Model_ids_survive_version_storage_even_when_furniture_is_renamed()
+    {
+        var (client, _) = await factory.CreateUserClientAsync();
+        var geometry = TestData.FurnitureGeometry();
+        geometry["schemaVersion"] = 5;
+        geometry["furniture"]![0]!["modelId"] = "sofa";
+        geometry["furniture"]![0]!["name"] = "Custom name";
+        var id = await CreateRoomAsync(client, geometry: geometry);
+        var saved = (await (await client.GetAsync($"/api/rooms/{id}")).ExpectAsync(HttpStatusCode.OK))!["geometry"]!;
+        Assert.True(JsonNode.DeepEquals(geometry["furniture"], saved["furniture"]));
     }
 
     [Fact]

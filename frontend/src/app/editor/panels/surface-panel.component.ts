@@ -3,6 +3,7 @@ import { EditorStore } from '../editor.store';
 import { NumberFieldComponent } from '../../core/ui/number-field.component';
 import {
   MAX_TILT_DEG,
+  addWindow, defaultIdFactory, findWindow, updateWindow, WallWindow,
   Selection,
   canMergePanels,
   canMergeWall,
@@ -33,6 +34,18 @@ const NOT_A_WALL = { length: null, angle: null, sliceable: false, mergePrevious:
 export class SurfacePanelComponent {
   protected readonly store = inject(EditorStore);
   readonly selection = input.required<Selection>();
+
+  protected readonly exterior = computed(() => this.store.room().walls.find(w => w.id === this.selection().id));
+  protected readonly glazing = computed(() => findWindow(this.store.room(), this.selection().id));
+
+  protected addGlazing(): void {
+    const id = defaultIdFactory();
+    if (this.store.apply(doc => addWindow(doc, this.selection().id, id))) this.store.select({ kind: 'window', id });
+  }
+
+  protected editGlazing(patch: Partial<Omit<WallWindow, 'id'>>): void {
+    this.store.apply(doc => updateWindow(doc, this.selection().id, patch));
+  }
 
   protected readonly info = computed(() => {
     const doc = this.store.room();

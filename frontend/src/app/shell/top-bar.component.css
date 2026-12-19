@@ -50,3 +50,18 @@ ul, app-user-menu { color: white; }
   :host > div { margin-left: 0; gap: 4px; }
   .btn { padding: 4px 7px; }
 }
+
+#furniture-menu {
+  width: min(540px, 96vw);
+  max-height: 76dvh;
+  overflow: auto;
+  margin: 0;
+  inset: 3rem 2vw auto auto;
+  position-anchor: --furniture-button;
+  inset: anchor(bottom, 3rem) auto auto max(8px, min(anchor(left, 50vw), 100vw - 550px));
+  margin-top: 8px;
+}
+
+#furniture-menu button { white-space: normal; }
+
+.catalogue-grid { max-height: 55dvh; }

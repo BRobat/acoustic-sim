@@ -21,6 +21,7 @@ import {
   setPanelTilt,
   moveCorner,
   moveFurnitureGroup,
+  findWindow, updateWindow, wallInfo, WallWindow,
   furnitureExtent,
   selectedIds,
   standingY,
@@ -119,7 +120,18 @@ interface PendingClick {
   hit: PickHit | null;
 }
 
-type State = { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PanelDrag | SeamDrag | FurnitureDrag | PendingClick;
+interface WindowDrag {
+  kind: 'window';
+  pointerId: number;
+  item: WallWindow;
+  original: RoomDoc;
+  plane: Plane;
+  start: Vector3;
+  along: Vector3;
+  moved: boolean;
+}
+
+type State = WindowDrag | { kind: 'idle' } | WallDrag | ObjectDrag | CornerDrag | PanelDrag | SeamDrag | FurnitureDrag | PendingClick;
 
 const MAX_DRAG_TILT_DEG = 60;
 
@@ -157,7 +169,7 @@ export class SceneInteraction {
 
   get dragging(): boolean {
     const k = this.state.kind;
-    return k === 'wall' || k === 'object' || k === 'corner' || k === 'panel' || k === 'seam' || k === 'furniture';
+    return k === 'window' || k === 'wall' || k === 'object' || k === 'corner' || k === 'panel' || k === 'seam' || k === 'furniture';
   }
 
   /** Esc during a drag: put everything back. */
@@ -225,6 +237,15 @@ export class SceneInteraction {
       this.startPanelDrag(e, hit, e.shiftKey);
     } else if (hit && sel && hit.id === sel.id && hit.kind === 'seam') {
       this.startSeamDrag(e, hit);
+    } else if (hit?.kind === 'window' && hit.id === sel?.id) {
+      const original = this.editor.room();
+      const { item, wall } = findWindow(original, hit.id)!;
+      const { normal } = wallInfo(original, wall.id)!;
+      const start = hit.intersection.point.clone();
+      const plane = new Plane().setFromNormalAndCoplanarPoint(new Vector3(normal.x, 0, normal.z), start);
+      this.editor.beginGesture();
+      this.state = { kind: 'window', pointerId: e.pointerId, item, original, plane, start,
+        along: new Vector3(-normal.z, 0, normal.x), moved: false };
     } else if (hit?.kind === 'corner') {
       // Corners drag straight away; a click without movement selects the corner.
       this.startCornerDrag(e, hit.id);
@@ -476,6 +497,19 @@ export class SceneInteraction {
 
   private readonly onMove = (e: PointerEvent): void => {
     const s = this.state;
+    if (s.kind === 'window') {
+      const p = this.rayPlane(e, s.plane);
+      if (!p) return;
+      const delta = p.sub(s.start);
+      const offset = s.item.offset + snap(delta.dot(s.along), s.original.snapStep);
+      const sill = s.item.sill + snap(delta.y, s.original.snapStep);
+      const next = updateWindow(s.original, s.item.id, { offset, sill });
+      if (!isRejection(next)) {
+        s.moved = offset !== s.item.offset || sill !== s.item.sill;
+        this.editor.preview(next);
+      }
+      return;
+    }
     if (s.kind === 'wall') return this.moveWallDrag(e, s);
     if (s.kind === 'object') return this.moveObjectDrag(e, s);
     if (s.kind === 'corner') return this.moveCornerDrag(e, s);
@@ -542,7 +576,7 @@ export class SceneInteraction {
       if (s.moved) this.editor.endGesture();
       else this.editor.cancelGesture();
       this.endDrag(e.pointerId);
-    } else if (s.kind === 'panel' || s.kind === 'seam' || s.kind === 'furniture') {
+    } else if (s.kind === 'panel' || s.kind === 'seam' || s.kind === 'window' || s.kind === 'furniture') {
       if (s.moved) this.editor.endGesture();
       else this.editor.cancelGesture();
       this.endDrag(e.pointerId);
@@ -621,7 +655,7 @@ export class SceneInteraction {
       cursor = selected ? 'ns-resize' : 'pointer';
     } else if (hit?.kind === 'seam') {
       cursor = selected ? 'move' : 'pointer';
-    } else if (hit?.kind === 'source' || hit?.kind === 'receiver' || hit?.kind === 'furniture') {
+    } else if (hit?.kind === 'source' || hit?.kind === 'receiver' || hit?.kind === 'window' || hit?.kind === 'furniture') {
       cursor = selected ? 'move' : 'pointer';
     } else if (hit) {
       cursor = 'pointer';

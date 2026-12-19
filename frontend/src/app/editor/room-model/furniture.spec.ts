@@ -1,3 +1,4 @@
+import { FURNITURE_MODELS, furnitureModel } from './catalogue';
 import {
   addFurniture,
   copyFurniture,
@@ -285,4 +286,62 @@ describe('fitting a new box', () => {
     const free = withBoxes(base, box('b', 5, 3));
     expect(fitFurniture(free, 'b')).toBe(free);
   });
+});
+
+describe('furniture catalogue', () => {
+  it('mounts wall cabinets above the counter and respects higher supports', () => {
+    const ids = seqIds();
+    const at = { x: 2, z: 1 };
+    const base = furnitureModel('base-cabinet');
+    const upper = furnitureModel('wall-cabinet');
+    const { doc } = addFurniture(rect(), at, base.materialId, ids, undefined, base);
+    for (const support of [undefined, .9, 1.7]) {
+      const result = addFurniture(doc, at, upper.materialId, ids, support, upper);
+      const cabinet = result.doc.furniture[1];
+      expect(cabinet.elevation).toBe(support === 1.7 ? 1.7 : 1.5);
+      expect(furnitureFits(result.doc, cabinet)).toBe(true);
+    }
+  });
+
+  it('recovers numbered v4 catalogue names while respecting explicit, unknown and custom models', () => {
+    const items = [
+      { ...box('1', 1, 1), name: 'Base cabinet 7', width: 4.45, elevation: 1.85 },
+      { ...box('2', 2, 1), name: 'TV console 1' },
+      { ...box('3', 3, 1), name: 'Sofa 1', modelId: 'box' },
+      { ...box('4', 4, 1), name: 'Sofa 2', modelId: 'custom' },
+      { ...box('5', 5, 1), name: 'My Sofa 1' },
+      { ...box('6', 5, 2), name: 'Box 2' },
+    ];
+    const legacy = { ...rect(), schemaVersion: 4 as const, furniture: items };
+    const recovered = roomFromJson(legacy);
+    expect(recovered.furniture.map(f => f.modelId)).toEqual(['base-cabinet', 'media-unit', 'box', 'custom', undefined, undefined]);
+    expect(recovered.furniture[0]).toEqual({ ...items[0], modelId: 'base-cabinet' });
+    expect(legacy.furniture[0]).not.toHaveProperty('modelId');
+    expect(roomFromJson(roomToJson(recovered)).furniture).toEqual(recovered.furniture);
+    expect(roomFromJson(roomToJson(withBoxes(rect(), items[0]))).furniture[0].modelId).toBeUndefined();
+  });
+
+  it('uses the generic box for legacy and unknown models', () => {
+    expect(furnitureModel().id).toBe('box');
+    expect(furnitureModel('unknown').id).toBe('box');
+  });
+
+  for (const model of FURNITURE_MODELS) {
+    it(`preserves ${model.label} across edits, copies and version serialization`, () => {
+      const ids = seqIds();
+      const { doc, id } = addFurniture(rect(), { x: 1.5, z: 2 }, model.materialId, ids, undefined, model);
+      expect(doc.furniture[0]).toMatchObject({ ...model.size, name: model.label + ' 1', materialId: model.materialId });
+      const edited = ok(updateFurniture(doc, id, { width: 1.25, yawDeg: 30, elevation: .1 }));
+      const clip = copyFurniture(edited, [id])!;
+      const copy = pasteFurniture(edited, clip, { x: 4.5, z: 2 }, .1, ids);
+      const saved = roomToJson(copy.doc);
+      expect(saved.schemaVersion).toBe(model.id === 'box' ? 4 : 5);
+      const restored = roomFromJson(saved);
+      expect(restored.furniture).toHaveLength(2);
+      for (const item of restored.furniture) {
+        expect(furnitureModel(item.modelId)).toBe(model);
+        expect(item).toMatchObject({ width: 1.25, yawDeg: 30, elevation: .1 });
+      }
+    });
+  }
 });

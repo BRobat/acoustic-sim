@@ -62,18 +62,41 @@
     >
       + Receiver
     </button>
-    <button
-      class="btn"
-      [class.btn-active]="store.placement() === 'furniture'"
-      title="Click on the floor to place a furniture box"
-      (click)="togglePlacement('furniture')"
-    >
-      + Box
+    <button class="btn" [class.btn-active]="store.placement() === 'furniture'"
+      popovertarget="furniture-menu" style="anchor-name: --furniture-button" (click)="store.placement.set(null)">
+      + Furniture ▾
     </button>
+    <div popover id="furniture-menu" class="rounded-xl border border-stone-200 bg-stone-50 p-3 text-emerald-950 shadow-xl">
+      <h2 class="mb-2 text-xs font-semibold tracking-wider text-stone-600 uppercase">Furniture</h2>
+      <div class="mb-3 flex flex-wrap gap-1" role="group" aria-label="Filter furniture by room">
+        @for (room of categories; track room) {
+          <button class="btn text-xs" [class.btn-active]="category() === room" [attr.aria-pressed]="category() === room"
+            (click)="filterFurniture(room, grid)">{{ room }}</button>
+        }
+      </div>
+      <div #grid class="catalogue-grid grid grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+        @for (model of models(); track model.id) {
+          <button class="rounded-lg border border-stone-200 bg-white p-2 text-left hover:border-emerald-700 hover:bg-emerald-50"
+            popovertarget="furniture-menu" popovertargetaction="hide" (click)="chooseModel(model)">
+            <img class="mb-2 aspect-2/1 w-full rounded bg-stone-100 object-contain" [src]="'furniture/' + model.id + '.png'" alt="" />
+            <span class="block text-sm font-medium">{{ model.label }}</span>
+            @if (model.elevation) {
+              <span class="block text-xs text-emerald-700">Mounted at {{ model.elevation }} m</span>
+            }
+            <span class="text-xs text-stone-600">{{ model.size.width }} × {{ model.size.depth }} × {{ model.size.height }} m</span>
+          </button>
+        }
+      </div>
+    </div>
   </div>
 }
 
 <div class="relative ml-auto flex items-center gap-3">
+  @if (session.recoveredModels() && !store.readOnly()) {
+    <span class="text-xs" title="Matched by furniture name. Save to keep the restored models in a new version.">
+      Restored {{ session.recoveredModels() }} from names
+    </span>
+  }
   @if (store.dirty() && !store.readOnly()) {
     <span class="text-xs text-slate-400">Unsaved changes</span>
   }

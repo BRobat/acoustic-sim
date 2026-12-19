@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { DEFAULT_FURNITURE_MATERIAL, DEFAULT_ROOM_MATERIALS } from '../core/api/built-in-materials';
+import { DEFAULT_ROOM_MATERIALS } from '../core/api/built-in-materials';
 import { MaterialsStore } from '../core/materials.store';
 import { ToastService } from '../core/ui/toast.service';
 import type { EditorMode, PlacementKind } from './editor-types';
@@ -13,6 +13,10 @@ import {
   Selection,
   SliceLinks,
   addReceiver,
+  deleteWindow,
+  findWindow,
+  BOX,
+  FurnitureModel,
   FurnitureClip,
   addFurniture,
   copyFurniture,
@@ -54,8 +58,8 @@ import {
 export type { EditorMode, PlacementKind } from './editor-types';
 
 /** A new box at (x, z), on the floor or on `standOn`, nudged off any wall or box it would run into. */
-function placeFurniture(doc: RoomDoc, x: number, z: number, standOn?: number): { doc: RoomDoc; id: string } {
-  const added = addFurniture(doc, { x, z }, DEFAULT_FURNITURE_MATERIAL, undefined, standOn);
+function placeFurniture(doc: RoomDoc, x: number, z: number, model: FurnitureModel, standOn?: number): { doc: RoomDoc; id: string } {
+  const added = addFurniture(doc, { x, z }, model.materialId, undefined, standOn, model);
   return { doc: fitFurniture(added.doc, added.id), id: added.id };
 }
 
@@ -67,6 +71,8 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 
 function selectionExists(doc: RoomDoc, sel: Selection): boolean {
   switch (sel.kind) {
+    case 'window':
+      return !!findWindow(doc, sel.id);
     case 'wall':
       return hasWall(doc, sel.id);
     case 'floor':
@@ -101,6 +107,7 @@ export class EditorStore {
   readonly roomName = signal('Untitled room');
   readonly selection = signal<Selection | null>(null);
   readonly mode = signal<EditorMode>('edit');
+  readonly placementModel = signal<FurnitureModel>(BOX);
   readonly placement = signal<PlacementKind | null>(null);
   /** Slice provenance for merge-on-drag-end; not part of the document or the history. */
   readonly sliceLinks = signal<SliceLinks>([]);
@@ -175,6 +182,10 @@ export class EditorStore {
       this.toast.show(result.reason, 'error');
       return false;
     }
+    if (before.walls.some(w => w.windows?.some(item => !findWindow(result, item.id) && this.selection()?.id !== item.id))) {
+      this.toast.show('Remove the window before removing its wall.', 'error');
+      return false;
+    }
     if (result !== before) this.commit(before, result);
     return true;
   }
@@ -215,6 +226,11 @@ export class EditorStore {
     if (isRejection(settled)) {
       this.room.set(start);
       this.toast.show(settled.reason, 'error');
+      return;
+    }
+    if (start.walls.some(w => w.windows?.some(item => !findWindow(settled, item.id)))) {
+      this.room.set(start);
+      this.toast.show('Remove the window before removing its wall.', 'error');
       return;
     }
     doc = prunePanels(settled);
@@ -475,6 +491,11 @@ export class EditorStore {
 
   deleteSelectedObject(): void {
     const sel = this.selection();
+    if (sel?.kind === 'window') {
+      const wall = findWindow(this.room(), sel.id)?.wall;
+      if (wall && this.apply(doc => deleteWindow(doc, sel.id))) this.select({ kind: 'wall', id: wall.id });
+      return;
+    }
     if (sel?.kind === 'furniture') {
       if (this.apply((doc) => deleteFurnitureGroup(doc, selectedIds(sel)))) this.selection.set(null);
       return;
@@ -500,7 +521,7 @@ export class EditorStore {
     const ground = standOn ?? standingY(doc, x, z);
     const result =
       kind === 'furniture'
-        ? placeFurniture(doc, x, z, standOn)
+        ? placeFurniture(doc, x, z, this.placementModel(), standOn)
         : kind === 'source'
           ? addSource(doc, { x, y: ground + DEFAULT_SOURCE_HEIGHT, z })
           : addReceiver(doc, { x, y: ground + DEFAULT_RECEIVER_HEIGHT, z });

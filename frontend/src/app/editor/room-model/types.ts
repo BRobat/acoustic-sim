@@ -12,7 +12,19 @@ export interface Vertex {
   readonly z: number;
 }
 
+export interface WallWindow {
+  readonly id: string;
+  readonly materialId: string;
+  readonly width: number;
+  readonly height: number;
+  /** Signed distance from the wall midpoint towards the end vertex. */
+  readonly offset: number;
+  readonly sill: number;
+  readonly panes: number;
+}
+
 export interface Wall {
+  readonly windows?: readonly WallWindow[];
   readonly id: string;
   readonly materialId: string;
 }
@@ -119,6 +131,7 @@ export interface HeatmapSettings {
  * is `height` tall from there; its sides reach down to the floor. One material covers the top and sides.
  */
 export interface Furniture {
+  readonly modelId?: string;
   readonly id: string;
   readonly name: string;
   readonly materialId: string;
@@ -143,8 +156,8 @@ export interface WallLoop {
 }
 
 export interface RoomDoc {
-  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels, 4 with furniture; the serializer picks the lowest that fits. */
-  readonly schemaVersion: 1 | 2 | 3 | 4;
+  /** 1 without holes, 2 with holes, 3 with floor/ceiling panels, 4 with furniture, 5 with glazing; the serializer picks the lowest that fits. */
+  readonly schemaVersion: 1 | 2 | 3 | 4 | 5;
   readonly height: number;
   readonly snapStep: number;
   /** The outer loop. */
@@ -166,7 +179,7 @@ export interface RoomDoc {
 }
 
 /** `floor`/`ceiling` select a panel (leaf); `seam` selects a cut between panels (a split's id). */
-export type SelectionKind = 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner' | 'furniture';
+export type SelectionKind = 'window' | 'wall' | 'floor' | 'ceiling' | 'seam' | 'source' | 'receiver' | 'corner' | 'furniture';
 
 export interface Selection {
   readonly kind: SelectionKind;

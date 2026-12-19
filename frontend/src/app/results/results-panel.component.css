@@ -1,0 +1,12 @@
+.heat-ramp {
+  position: relative;
+  box-shadow: inset 0 0 0 1px #ffffff26;
+}
+
+.heat-ramp::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), #fff9 calc(25% - 1px) 25%);
+}

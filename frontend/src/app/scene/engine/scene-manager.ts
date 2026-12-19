@@ -43,6 +43,7 @@ export class SceneManager {
   /** Height of the heatmap plane the pointer probe intersects. */
   probeHeight = 0;
 
+  private heatView: HeatmapView | null = null;
   private readonly heatmap = new HeatmapLayer();
   private readonly wave = new WaveSliceLayer();
   private readonly rays = new RaysLayer();
@@ -139,6 +140,7 @@ export class SceneManager {
     }
     this.controls?.dispose();
     this.controls = null;
+    this.roomLayer.clear();
     this.renderer?.dispose();
     this.renderer = null;
     this.lastRoom = null;
@@ -166,7 +168,11 @@ export class SceneManager {
   }
 
   setHeatmap(v: HeatmapView): void {
-    this.heatmap.update(v.layers, v.range, v.colour, v.smooth, this.floorAt());
+    const refreshRoom = this.heatView?.showFurniture !== v.showFurniture ||
+      !!this.heatView?.layers.length !== !!v.layers.length || !!this.heatView?.range !== !!v.range;
+    this.heatView = v;
+    this.heatmap.update(v, this.floorAt());
+    if (refreshRoom) this.applyStyles();
     this.probeHeight = v.probeHeight;
     this.requestRender();
   }
@@ -178,6 +184,7 @@ export class SceneManager {
   }
 
   clearResults(): void {
+    this.heatView = null;
     this.heatmap.clear();
     this.wave.clear();
     this.rays.clear();
@@ -310,6 +317,8 @@ export class SceneManager {
       selectedIds: new Set(sel?.kind === 'furniture' ? selectedIds(sel) : []),
       showCeiling: v.showCeiling,
       faded: v.mode === 'results',
+      heatmap: v.mode === 'results' && !!this.heatView?.layers.length && !!this.heatView.range,
+      showFurniture: this.heatView?.showFurniture ?? true,
       showCorners: editable,
     });
     this.roomLayer.updateCutaway(this.camera.position);

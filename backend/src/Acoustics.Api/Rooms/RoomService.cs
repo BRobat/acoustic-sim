@@ -164,6 +164,7 @@ public sealed class RoomService(
 
         var materialIds = geometry.Loops().SelectMany(l => l.Walls).Select(w => w.MaterialId)
             .Concat(geometry.FloorAndCeilingPanels().Select(p => p.MaterialId).OfType<string>())
+            .Concat(geometry.Windows().Select(w => w.MaterialId))
             .Concat(geometry.Furniture.Select(f => f.MaterialId));
         var visible = await materials.GetVisibleAsync(userId, materialIds, ct);
 

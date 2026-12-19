@@ -37,7 +37,7 @@ public sealed record RoomGeometry(
     /// The newest schema version. Version 1 (no holes), 2 (holes, flat floor and ceiling) and 3 (floor and ceiling
     /// panels, no furniture) are still accepted.
     /// </summary>
-    public const int CurrentSchemaVersion = 4;
+    public const int CurrentSchemaVersion = 5;
     public const int MinSchemaVersion = 1;
 
     /// <summary>The columns. A missing <c>holes</c> key (every v1 document) reads as an empty list.</summary>
@@ -45,6 +45,8 @@ public sealed record RoomGeometry(
 
     /// <summary>The boxes standing in the room (schema version 4). A missing <c>furniture</c> key reads as an empty list.</summary>
     public IReadOnlyList<Furniture> Furniture { get; init; } = Furniture ?? [];
+
+    public IEnumerable<WallWindow> Windows() => Walls.SelectMany(w => w.Windows ?? []);
 
     /// <summary>The outer loop as a <see cref="WallLoop"/>. A method, not a property, so it is not serialized.</summary>
     public WallLoop Outline() => new(Vertices, Walls);
@@ -74,7 +76,12 @@ public sealed record WallLoop(IReadOnlyList<Vertex> Vertices, IReadOnlyList<Surf
 public sealed record Vertex(string Id, double X, double Z);
 
 /// <summary>A wall (or a plain floor or ceiling, which converts to a <see cref="PanelNode"/>): its id and the one material it uses.</summary>
-public sealed record SurfaceRef(string Id, string MaterialId);
+public sealed record SurfaceRef(string Id, string MaterialId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<WallWindow>? Windows = null);
+
+/// <summary>Offset from the wall midpoint along its direction, sill above the highest floor beneath the span.</summary>
+public sealed record WallWindow(string Id, string MaterialId, double Width, double Height, double Offset, double Sill, int Panes);
 
 /// <summary>Reserved for free-standing panels (later). Must be empty in v1 (rule G9).</summary>
 public sealed record Panel(string? Id);

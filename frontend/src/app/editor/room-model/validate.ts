@@ -27,6 +27,7 @@ import {
   nodes,
   onPlan,
   roomShape,
+  windowLayout,
   RoomShape,
   segmentEntersBox,
 } from './panel-layout';
@@ -36,7 +37,7 @@ import { Issue, MIN_SURFACE_CLEARANCE, PanelNode, RoomDoc, Vec3, WallLoop, isSpl
 /** At most this many panels per floor or ceiling (BE MaxPanelsPerTree). */
 export const MAX_PANELS_PER_TREE = 64;
 
-/** Furniture: the smallest box side and the most boxes per room (BE MinFurnitureSize, MaxFurniture). */
+/** Furniture: the smallest box side and the most items per room (BE MinFurnitureSize, MaxFurniture). */
 export const MIN_FURNITURE_SIZE = 0.05;
 export const MAX_FURNITURE = 200;
 
@@ -71,6 +72,14 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
   // Floor and ceiling panels, then headroom once the plan and both trees are sound.
   const panelsOk = validatePanels(doc, doc.floor, 'floor', issues) && validatePanels(doc, doc.ceiling, 'ceiling', issues);
   if (geometryOk && panelsOk && !issues.some((i) => i.code.startsWith('geometry.'))) validateHeadroom(doc, issues);
+
+  if (geometryOk && panelsOk) {
+    doc.walls.forEach((wall, i) => {
+      if (!wall.windows?.length) return;
+      const { errors } = windowLayout(doc, doc.vertices[i], doc.vertices[(i + 1) % doc.vertices.length], wall.windows);
+      for (const e of errors) issues.push(issue('geometry.invalid_window', e.message, [e.id, wall.id]));
+    });
+  }
 
   // Furniture: each box on its own, then where it stands once the room itself is sound.
   const furnitureOk = validateFurnitureShape(doc, issues);
@@ -122,7 +131,7 @@ export function validate(doc: RoomDoc, materials?: readonly MaterialInfo[]): Iss
   // M1/M2: materials
   if (materials) {
     const byId = new Map(materials.map((m) => [m.id, m]));
-    const surfaces = [...allLoops(doc).flatMap((l) => l.walls), ...leaves(doc.floor), ...leaves(doc.ceiling), ...doc.furniture];
+    const surfaces = [...allLoops(doc).flatMap((l) => l.walls), ...leaves(doc.floor), ...leaves(doc.ceiling), ...doc.furniture, ...doc.walls.flatMap(w => w.windows ?? [])];
     const missing = surfaces.filter((s) => !byId.has(s.materialId));
     if (missing.length) {
       issues.push(issue('material.not_found', 'Some surfaces use an unknown material', missing.map((s) => s.id)));
@@ -359,7 +368,7 @@ function validatePlacement(
 function validateFurnitureShape(doc: RoomDoc, issues: Issue[]): boolean {
   let ok = true;
   if (doc.furniture.length > MAX_FURNITURE) {
-    issues.push(issue('geometry.invalid_furniture', `The room has ${doc.furniture.length} boxes (at most ${MAX_FURNITURE})`, []));
+    issues.push(issue('geometry.invalid_furniture', `The room has ${doc.furniture.length} items (at most ${MAX_FURNITURE})`, []));
     ok = false;
   }
   for (const f of doc.furniture) {

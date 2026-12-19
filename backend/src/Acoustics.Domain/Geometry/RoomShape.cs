@@ -62,7 +62,17 @@ public sealed class RoomShape
         var allCuts = floorCuts.Concat(ceilingCuts).ToList();
 
         foreach (var (a, b, wall) in g.WallSegments())
-            if (Wall(g, a, b, wall.Id, wall.MaterialId, SurfaceKind.Wall, allCuts, top: null) is { } s) surfaces.Add(s);
+        {
+            if (Wall(g, a, b, wall.Id, wall.MaterialId, SurfaceKind.Wall, allCuts, top: null) is not { } s) continue;
+            var glazing = new List<ShapeSurface>();
+            foreach (var window in wall.Windows ?? [])
+            {
+                var (polygon, _) = WindowSpan(g, a, b, window);
+                glazing.Add(new(window.Id, SurfaceKind.Wall, window.MaterialId, polygon, [], s.Normal, window.Width * window.Height));
+            }
+            surfaces.Add(s with { Holes = glazing.Select(p => p.Polygon).ToArray(), Area = s.Area - glazing.Sum(p => p.Area) });
+            surfaces.AddRange(glazing);
+        }
 
         var rings = g.Loops().Select(l => l.Vertices.Select(v => (v.X, v.Z)).ToList()).ToList();
         double volume = 0;
@@ -119,6 +129,21 @@ public sealed class RoomShape
         if (length < Tiny) return null;
         double nx = -dz / length, nz = dx / length; // towards the air
 
+        var (bottom, upper) = WallProfile(g, a, b, cuts, top);
+        upper.Reverse();
+        var polygon = Polygon3.Simplify(bottom.Concat(upper));
+        if (polygon.Count < 3) return null;
+        double area = Polygon3.Area(polygon);
+        if (area < Tiny) return null;
+        return new ShapeSurface(id, kind, materialId, polygon, [], new Vec3(nx, 0, nz), area);
+    }
+
+    private static (List<Vec3> Bottom, List<Vec3> Upper) WallProfile(RoomGeometry g, Vertex a, Vertex b,
+        List<CutLine> cuts, double? top)
+    {
+        double dx = b.X - a.X, dz = b.Z - a.Z;
+        double length = Math.Sqrt(dx * dx + dz * dz);
+        double nx = -dz / length, nz = dx / length;
         var ts = new List<double> { 0, 1 };
         foreach (var c in cuts)
             if (CrossParam(a.X, a.Z, b.X, b.Z, c) is { } t && t > Tiny && t < 1 - Tiny) ts.Add(t);
@@ -141,12 +166,20 @@ public sealed class RoomShape
                 upper.Add(new Vec3(x, top ?? RoomHeights.PanelY(ceiling, g.Height, x, z), z));
             }
         }
-        upper.Reverse();
-        var polygon = Polygon3.Simplify(bottom.Concat(upper));
-        if (polygon.Count < 3) return null;
-        double area = Polygon3.Area(polygon);
-        if (area < Tiny) return null;
-        return new ShapeSurface(id, kind, materialId, polygon, [], new Vec3(nx, 0, nz), area);
+        return (bottom, upper);
+    }
+
+    public static (IReadOnlyList<Vec3> Polygon, double Ceiling) WindowSpan(RoomGeometry g, Vertex a, Vertex b, WallWindow w)
+    {
+        double dx = b.X - a.X, dz = b.Z - a.Z;
+        double length = Math.Sqrt(dx * dx + dz * dz);
+        Vertex At(double offset) => new("", a.X + dx * (0.5 + offset / length), a.Z + dz * (0.5 + offset / length));
+        var left = At(w.Offset - w.Width / 2);
+        var right = At(w.Offset + w.Width / 2);
+        var (lower, upper) = WallProfile(g, left, right, [.. Cuts(g.Floor), .. Cuts(g.Ceiling)], null);
+        double y = lower.Max(p => p.Y) + w.Sill;
+        return ([new(left.X, y, left.Z), new(right.X, y, right.Z),
+            new(right.X, y + w.Height, right.Z), new(left.X, y + w.Height, left.Z)], upper.Min(p => p.Y));
     }
 
     // ── furniture ────────────────────────────────────────────────────────────────────────────────────────────

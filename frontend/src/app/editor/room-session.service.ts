@@ -37,6 +37,8 @@ export class RoomSessionService {
   /** The older version being viewed read-only, or null when editing the latest. */
   readonly viewingVersionNo = signal<number | null>(null);
   readonly saving = signal(false);
+  /** A recovered room can be saved immediately without treating opening it as an edit. */
+  readonly recoveredModels = signal(0);
 
   /** The latest version's document, kept to return from a read-only view. */
   private latestDoc: RoomDoc | null = null;
@@ -48,7 +50,7 @@ export class RoomSessionService {
       this.status() === 'ready' &&
       this.viewingVersionNo() === null &&
       !this.saving() &&
-      this.store.dirty() &&
+      (this.store.dirty() || this.recoveredModels() > 0) &&
       this.store.blockingIssues().length === 0,
   );
 
@@ -57,7 +59,7 @@ export class RoomSessionService {
     if (this.status() !== 'ready') return 'The room is not loaded';
     if (this.viewingVersionNo() !== null) return 'Older versions are read-only';
     if (this.saving()) return 'Saving…';
-    if (!this.store.dirty()) return 'No unsaved changes';
+    if (!this.store.dirty() && !this.recoveredModels()) return 'No unsaved changes';
     const n = this.store.blockingIssues().length;
     if (n) return `Fix ${n === 1 ? 'the issue' : `${n} issues`} first`;
     return null;
@@ -70,11 +72,14 @@ export class RoomSessionService {
     this.status.set('loading');
     this.viewingVersionNo.set(null);
     this.versions.set([]);
+    this.recoveredModels.set(0);
     try {
       const room = await firstValueFrom(this.api.get(id));
       if (gen !== this.generation) return;
       const doc = fromServer(room.geometry);
       this.latestDoc = doc;
+      const recovered = doc.furniture.filter((item, i) => item.modelId && !room.geometry.furniture?.[i].modelId).length;
+      this.recoveredModels.set(recovered);
       this.latestVersionNo.set(room.latestVersionNo);
       this.store.reset(doc, { saved: true, versionNo: room.latestVersionNo, name: room.name });
       this.status.set('ready');
@@ -92,6 +97,7 @@ export class RoomSessionService {
     this.roomId.set(null);
     this.status.set('idle');
     this.latestDoc = null;
+    this.recoveredModels.set(0);
   }
 
   async refreshVersions(): Promise<void> {
@@ -121,6 +127,7 @@ export class RoomSessionService {
       const { versionNo } = await firstValueFrom(this.api.saveVersion(id, { geometry: roomToJson(doc), basedOnVersionNo }));
       if (gen !== this.generation) return false;
       this.store.markSaved(doc, versionNo);
+      this.recoveredModels.set(0);
       this.latestDoc = doc;
       this.latestVersionNo.set(versionNo);
       this.toast.show(`Saved version ${versionNo}`, 'success');

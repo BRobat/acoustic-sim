@@ -3,6 +3,7 @@
  * paste. Positions and sizes are taken as given (snapping is the caller's job); validation reports boxes that end
  * up in a wall, a column, another box or the ceiling. Pure TypeScript.
  */
+import { BOX, FurnitureModel } from './catalogue';
 import { snap } from './grid';
 import { allLoops } from './loops';
 import { normalizeAim } from './objects';
@@ -10,7 +11,7 @@ import { boxesCollide, floorY, footprint, furnitureExtent, onPlan, segmentEnters
 import { Furniture, IdFactory, Rejection, RoomDoc, defaultIdFactory, reject } from './types';
 
 /** A new box: a 1 × 0.6 m footprint, 0.75 m tall (about a desk). */
-export const DEFAULT_FURNITURE_SIZE = { width: 1, depth: 0.6, height: 0.75 } as const;
+export const DEFAULT_FURNITURE_SIZE = BOX.size;
 
 /** The editable fields of a box. */
 export type FurniturePatch = Partial<Omit<Furniture, 'id'>>;
@@ -35,8 +36,8 @@ function withElevation(f: Furniture, elevation: number): Furniture {
 }
 
 /**
- * A new box of the default size at (x, z). With `standOn` (a height, e.g. the top of the box under the pointer) it
- * floats so that its bottom rests there; otherwise it stands on the floor.
+ * Place the model at its default size. Mounted pieces keep their floor clearance
+ * unless the surface under the pointer is higher.
  */
 export function addFurniture(
   doc: RoomDoc,
@@ -44,17 +45,20 @@ export function addFurniture(
   materialId: string,
   newId: IdFactory = defaultIdFactory,
   standOn?: number,
+  model: FurnitureModel = BOX,
 ): { doc: RoomDoc; id: string } {
   const flat: Furniture = {
     id: newId(),
-    name: nextName(doc.furniture, 'Box'),
+    name: nextName(doc.furniture, model.label),
+    ...(model.id === 'box' ? {} : { modelId: model.id }),
     materialId,
     x: at.x,
     z: at.z,
-    ...DEFAULT_FURNITURE_SIZE,
+    ...model.size,
     yawDeg: 0,
   };
-  const box = standOn === undefined ? flat : withElevation(flat, standOn - furnitureExtent(doc, flat).base);
+  const support = standOn === undefined ? 0 : standOn - furnitureExtent(doc, flat).base;
+  const box = withElevation(flat, Math.max(model.elevation, support));
   return { doc: { ...doc, furniture: [...doc.furniture, box] }, id: box.id };
 }
 

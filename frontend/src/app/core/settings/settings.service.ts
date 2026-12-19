@@ -1,6 +1,7 @@
 import { Injectable, effect, signal } from '@angular/core';
 
-export type Palette = 'red-green' | 'colour-blind';
+import type { Palette } from './palette';
+export type { Palette } from './palette';
 
 interface Prefs {
   palette: Palette;

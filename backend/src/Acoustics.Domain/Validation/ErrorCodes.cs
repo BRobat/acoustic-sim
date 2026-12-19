@@ -21,6 +21,7 @@ public static class ErrorCodes
     public const string CutOffGrid = "geometry.cut_off_grid";
     public const string TiltOutOfRange = "geometry.tilt_out_of_range";
     public const string Headroom = "geometry.headroom";
+    public const string InvalidWindow = "geometry.invalid_window";
     public const string InvalidFurniture = "geometry.invalid_furniture";
     public const string FurnitureOutside = "geometry.furniture_outside";
     public const string FurnitureOverlap = "geometry.furniture_overlap";

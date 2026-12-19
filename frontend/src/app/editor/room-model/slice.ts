@@ -1,4 +1,4 @@
-import { P2, Segment, gridStepsOnSegment, pointAt, projectParam, segAxis, wallIndex, wallSegment } from './geometry';
+import { P2, Segment, gridStepsOnSegment, pointAt, projectParam, segAxis, segLength, wallIndex, wallSegment } from './geometry';
 import { EPS, clean, snap } from './grid';
 import { insertVertexAfter } from './loop';
 import { focusLoop, locateWall, unfocusLoop } from './loops';
@@ -60,12 +60,25 @@ export function canSlice(doc: RoomDoc, wallId: string): boolean {
   return !!v && midpointFor(v.view, wallIndex(v.view, wallId)) !== null;
 }
 
-function splitAt(doc: RoomDoc, loop: number, i: number, p: P2, newId: IdFactory): SliceResult {
+function splitAt(doc: RoomDoc, loop: number, i: number, p: P2, newId: IdFactory): SliceResult | Rejection {
   const wallId = doc.walls[i].id;
   const vertex = { id: newId(), x: p.x, z: p.z };
   const wall = { id: newId(), materialId: doc.walls[i].materialId };
+  let next = insertVertexAfter(doc, i, vertex, wall);
+  const windows = doc.walls[i].windows;
+  if (windows?.length) {
+    const left = segLength(wallSegment(next, i));
+    const right = segLength(wallSegment(next, i + 1));
+    const shifted = windows.map(w => ({ ...w, offset: w.offset + (left + right) / 2 }));
+    if (shifted.some(w => Math.abs(w.offset - left) < w.width / 2 + .05 - 1e-6))
+      return reject('Split at least 0.05 m away from the window.');
+    const walls = [...next.walls];
+    walls[i] = { ...walls[i], windows: shifted.filter(w => w.offset < left).map(w => ({ ...w, offset: w.offset - left / 2 })) };
+    walls[i + 1] = { ...wall, windows: shifted.filter(w => w.offset > left).map(w => ({ ...w, offset: w.offset - left - right / 2 })) };
+    next = { ...next, walls };
+  }
   return {
-    doc: unfocusLoop(insertVertexAfter(doc, i, vertex, wall), loop),
+    doc: unfocusLoop(next, loop),
     newWallId: wall.id,
     link: [wallId, wall.id],
   };

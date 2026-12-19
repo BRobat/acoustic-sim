@@ -21,7 +21,10 @@ export class ResultsSync {
       this.scene.setHeatmap({
         layers: on ? this.store.heat().filter((l) => this.store.shown().has(l.method)) : [],
         range: this.store.range(),
-        colour: (m) => this.colour(m),
+        palette: this.settings.palette(),
+        opacity: this.store.opacity(),
+        contours: this.store.contours(),
+        showFurniture: this.store.showFurniture(),
         smooth: this.store.smooth(),
         probeHeight: this.store.heat()[0]?.grid.heightM ?? 0,
       });

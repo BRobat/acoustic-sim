@@ -1,4 +1,4 @@
-import { P2, loopSegment, mod, segLength, segmentDistance, signedArea, wallSegment, wallsAdjacent } from './geometry';
+import { P2, loopSegment, mod, parallel, segLength, segmentDistance, signedArea, wallSegment, wallsAdjacent } from './geometry';
 import { EPS, snap } from './grid';
 import { removeVertex } from './loop';
 import {
@@ -98,13 +98,24 @@ export function deleteCorner(doc: RoomDoc, vertexId: string): DeleteCornerResult
   const n = view.vertices.length;
   if (n <= MIN_CORNERS) return reject(`A loop of walls needs at least ${MIN_CORNERS} corners`);
   const incoming = mod(j - 1, n);
+  const first = view.walls[incoming].windows ?? [];
+  const second = view.walls[j].windows ?? [];
+  if ((first.length || second.length) && !parallel(loopSegment(view, incoming), loopSegment(view, j)))
+    return reject('Remove windows before merging walls at an angle.');
   const inLen = segLength(loopSegment(view, incoming));
   const outLen = segLength(loopSegment(view, j));
   const keep = outLen > inLen + EPS ? 'outgoing' : 'incoming';
-  const next = removeVertex(view, j, keep);
+  let next = removeVertex(view, j, keep);
   if (!outlineValid(next, loopSign(view))) return reject('Deleting this corner would make the room invalid');
   const kept = keep === 'outgoing' ? view.walls[j] : view.walls[incoming];
   const removed = keep === 'outgoing' ? view.walls[incoming] : view.walls[j];
+  if (first.length || second.length) {
+    const windows = [
+      ...first.map(w => ({ ...w, offset: w.offset - outLen / 2 })),
+      ...second.map(w => ({ ...w, offset: w.offset + inLen / 2 })),
+    ];
+    next = { ...next, walls: next.walls.map(w => w.id === kept.id ? { ...w, windows } : w) };
+  }
   return { doc: unfocusLoop(next, ref.loop), keptWallId: kept.id, removedWallId: removed.id };
 }
 

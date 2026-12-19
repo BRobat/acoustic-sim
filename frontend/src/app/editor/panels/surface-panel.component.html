@@ -1,3 +1,26 @@
+@if (glazing(); as opening) {
+  @let w = opening.item;
+  <section class="panel-section">
+    <button class="mb-3 text-xs text-sky-400" (click)="store.select({ kind: 'wall', id: opening.wall.id })">← Wall</button>
+    <h2 class="panel-title">Window</h2>
+    <div class="grid grid-cols-2 gap-3">
+      <app-number-field label="Width" unit="m" [value]="w.width" [min]="0.2" [step]="0.05" (commit)="editGlazing({ width: $event })" />
+      <app-number-field label="Height" unit="m" [value]="w.height" [min]="0.2" [step]="0.05" (commit)="editGlazing({ height: $event })" />
+      <app-number-field label="Sill height" unit="m" [value]="w.sill" [min]="0.05" [step]="0.05" (commit)="editGlazing({ sill: $event })" />
+      <app-number-field label="Centre offset" unit="m" [value]="w.offset" [step]="0.05" (commit)="editGlazing({ offset: $event })" />
+      <app-number-field label="Panes" [value]="w.panes" [min]="1" [max]="6" [step]="1" [decimals]="0" (commit)="editGlazing({ panes: $event })" />
+    </div>
+    <p class="mt-3 text-xs text-slate-400">Drag along the wall or up and down. Offset is measured from the wall centre. Sill height starts at the highest floor under the window.</p>
+  </section>
+  <section class="panel-section">
+    <h2 class="panel-title">Closed glazing</h2>
+    <app-material-picker [materialId]="w.materialId" (selected)="editGlazing({ materialId: $event })" />
+    <p class="mt-2 text-xs text-slate-400">The entire opening uses this acoustic material. Pane divisions are visual.</p>
+  </section>
+  <section class="panel-section">
+    <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete window</button>
+  </section>
+}
 @if (info(); as s) {
   <section class="panel-section">
     <h2 class="panel-title">{{ s.title }}</h2>
@@ -10,6 +33,16 @@
       </p>
     }
   </section>
+  @if (exterior(); as wall) {
+    <section class="panel-section">
+      <button class="btn w-full" (click)="addGlazing()">+ Window</button>
+      @for (w of wall.windows; track w.id) {
+        <button class="btn mt-2 w-full" (click)="store.select({ kind: 'window', id: w.id })">
+          Window {{ $index + 1 }} · {{ w.width }} × {{ w.height }} m
+        </button>
+      }
+    </section>
+  }
   @if (panel(); as p) {
     <section class="panel-section">
       <p class="text-sm text-slate-300">

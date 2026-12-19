@@ -2,6 +2,7 @@ import { ResultDto } from '../core/api/dto';
 import {
   bandEcho,
   decodeBlob,
+  focusedRange,
   gridSlice,
   heatAvailable,
   rayDuration,
@@ -38,6 +39,15 @@ describe('result-data', () => {
     const flat = sharedRange([f32(2, 2)])!;
     expect(flat.min).toBeLessThan(2);
     expect(flat.max).toBeGreaterThan(2);
+  });
+
+  it('focuses on the middle 96% across methods without changing the saved samples', () => {
+    const values = Float32Array.from({ length: 100 }, (_, i) => 99 - i);
+    expect(focusedRange([values.subarray(0, 60), values.subarray(60), f32(NaN, Infinity)])).toEqual({ min: 2, max: 97 });
+    expect(values[0]).toBe(99);
+    expect(values[99]).toBe(0);
+    expect(focusedRange([new Float32Array(120).fill(5)])).toBeNull();
+    expect(focusedRange([f32(1, NaN, 3)])).toBeNull();
   });
 
   it('samples the cell containing a point', () => {

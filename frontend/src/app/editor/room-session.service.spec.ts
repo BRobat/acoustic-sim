@@ -35,6 +35,25 @@ describe('RoomSessionService (against the mock API)', () => {
     expect(session.canSave()).toBe(false);
   });
 
+  it('can persist recovered models as a new version without editing the original', async () => {
+    const item = { id: 'a', name: 'Dining chair 6', materialId: DEFAULT_ROOM_MATERIALS.wallMaterialId,
+      x: 1, z: 1, width: .46, depth: .5, height: .85, yawDeg: 90 };
+    const geometry = { ...store.room(), schemaVersion: 4 as const, furniture: [item] };
+    await firstValueFrom(api.saveVersion(roomId, { geometry, basedOnVersionNo: 1 }));
+    await session.open(roomId);
+    expect(session.recoveredModels()).toBe(1);
+    expect(store.dirty()).toBe(false);
+    expect(session.canSave()).toBe(true);
+    expect(store.room().furniture[0]).toEqual({ ...item, modelId: 'chair' });
+    expect(await session.save()).toBe(true);
+    expect(session.recoveredModels()).toBe(0);
+    expect((await firstValueFrom(api.getVersion(roomId, 2))).geometry.furniture![0]).toEqual(item);
+    await session.open(roomId);
+    expect(store.versionNo()).toBe(3);
+    expect(session.canSave()).toBe(false);
+    expect(store.room().furniture[0].modelId).toBe('chair');
+  });
+
   it('saves an edit as the next version', async () => {
     store.apply((d) => setHeight(d, 4));
     expect(session.canSave()).toBe(true);

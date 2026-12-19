@@ -7,6 +7,9 @@
 }
 <fieldset class="m-0 min-w-0 border-0 p-0" [disabled]="store.readOnly()">
 @switch (sel?.kind) {
+  @case ('window') {
+    <app-surface-panel [selection]="sel!" />
+  }
   @case ('wall') {
     <app-surface-panel [selection]="sel!" />
   }

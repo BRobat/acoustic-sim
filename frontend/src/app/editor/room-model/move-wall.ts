@@ -327,6 +327,7 @@ function canMerge(doc: RoomDoc, i: number, j: number, links: SliceLinks): boolea
   if (!sameLine(doc, i, j)) return false;
   return (
     dotDir(doc, i, doc, j) > 0 &&
+    !doc.walls[i].windows?.length && !doc.walls[j].windows?.length &&
     doc.walls[i].materialId === doc.walls[j].materialId &&
     linked(links, doc.walls[i].id, doc.walls[j].id)
   );

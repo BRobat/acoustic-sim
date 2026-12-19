@@ -45,6 +45,9 @@ public sealed class RoomValidator(RoomValidationOptions options)
         else if (g.SchemaVersion < 4 && g.Furniture.Count > 0)
             errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Furniture needs schema version 4"));
 
+        else if (g.SchemaVersion < 5 && g.Windows().Any())
+            errors.Add(new(ErrorCodes.UnsupportedSchemaVersion, "Windows need schema version 5"));
+
         CheckDuplicateIds(g, errors);
         CheckPolygon(g, errors);
         bool panelsOk = CheckPanels(g, g.Floor, "floor", errors) & CheckPanels(g, g.Ceiling, "ceiling", errors);
@@ -56,6 +59,9 @@ public sealed class RoomValidator(RoomValidationOptions options)
             CheckHeadroom(g, errors);
         if (panelsOk && furnitureOk && !errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
             CheckFurniturePlacement(g, errors);
+
+        if (!errors.Any(e => e.Code.StartsWith("geometry.", StringComparison.Ordinal)))
+            CheckWindows(g, errors);
 
         if (g.Panels.Count > 0) // G9
             errors.Add(new(ErrorCodes.PanelsNotSupported, "Free-standing panels are not supported yet",
@@ -84,12 +90,44 @@ public sealed class RoomValidator(RoomValidationOptions options)
     {
         var ids = g.Loops().SelectMany(l => l.Vertices.Select(v => v.Id).Concat(l.Walls.Select(w => w.Id)))
             .Concat(g.Floor.Nodes().Select(n => n.Id)).Concat(g.Ceiling.Nodes().Select(n => n.Id))
+            .Concat(g.Windows().Select(w => w.Id))
             .Concat(g.Furniture.Select(f => f.Id))
             .Concat(g.Sources.Select(s => s.Id))
             .Concat(g.Receivers.Select(r => r.Id));
 
         foreach (var dup in ids.GroupBy(id => id).Where(grp => grp.Count() > 1))
             errors.Add(new(ErrorCodes.DuplicateId, $"Id '{dup.Key}' is used more than once", dup.Key));
+    }
+
+    private static void CheckWindows(RoomGeometry g, List<ValidationError> errors)
+    {
+        if (g.Holes.SelectMany(l => l.Walls).Any(w => w.Windows?.Count > 0))
+            errors.Add(new(ErrorCodes.InvalidWindow, "Windows require an exterior wall"));
+        foreach (var (a, b, wall) in g.Outline().Segments())
+        {
+            if (wall.Windows is not { Count: > 0 } windows) continue;
+            double length = Math.Sqrt(Math.Pow(b.X - a.X, 2) + Math.Pow(b.Z - a.Z, 2));
+            var spans = new List<(WallWindow Window, double Bottom)>();
+            foreach (var w in windows)
+            {
+                if (string.IsNullOrWhiteSpace(w.Id) || string.IsNullOrWhiteSpace(w.MaterialId) ||
+                    !double.IsFinite(w.Width + w.Height + w.Sill + Math.Abs(w.Offset)) ||
+                    w.Width < 0.2 || w.Height < 0.2 || w.Panes is < 1 or > 6 || w.Sill < 0.05 ||
+                    Math.Abs(w.Offset) + w.Width / 2 > length / 2 - 0.05 + Eps)
+                {
+                    errors.Add(new(ErrorCodes.InvalidWindow, "Invalid window dimensions, material or wall position", w.Id, wall.Id));
+                    continue;
+                }
+                var (polygon, ceiling) = RoomShape.WindowSpan(g, a, b, w);
+                double bottom = polygon[0].Y;
+                if (bottom + w.Height > ceiling - 0.05 + Eps)
+                    errors.Add(new(ErrorCodes.InvalidWindow, "Window must clear the ceiling by 0.05 m", w.Id, wall.Id));
+                if (spans.Any(s => Math.Abs(s.Window.Offset - w.Offset) < (s.Window.Width + w.Width) / 2 + 0.05 - Eps &&
+                    Math.Min(bottom + w.Height, s.Bottom + s.Window.Height) > Math.Max(bottom, s.Bottom) - 0.05 + Eps))
+                    errors.Add(new(ErrorCodes.InvalidWindow, "Leave 0.05 m between windows", w.Id, wall.Id));
+                spans.Add((w, bottom));
+            }
+        }
     }
 
     private static void CheckPolygon(RoomGeometry g, List<ValidationError> errors)
@@ -424,6 +462,7 @@ public sealed class RoomValidator(RoomValidationOptions options)
     {
         var surfacesByMaterial = g.Loops().SelectMany(l => l.Walls)
             .Concat(g.FloorAndCeilingPanels().Where(p => !string.IsNullOrEmpty(p.MaterialId)).Select(p => new SurfaceRef(p.Id, p.MaterialId!)))
+            .Concat(g.Windows().Where(w => !string.IsNullOrEmpty(w.MaterialId)).Select(w => new SurfaceRef(w.Id, w.MaterialId)))
             .Concat(g.Furniture.Where(f => !string.IsNullOrEmpty(f.MaterialId)).Select(f => new SurfaceRef(f.Id, f.MaterialId)))
             .GroupBy(s => s.MaterialId);
 

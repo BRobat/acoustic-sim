@@ -1,4 +1,5 @@
 import { BUILT_IN } from '../../core/api/built-in-materials';
+import { buildModel } from './furniture-model';
 import { oakTexture } from './oak-texture';
 import {
   BoxGeometry,
@@ -24,6 +25,10 @@ import {
   Vector3,
 } from 'three';
 import {
+  Furniture,
+  WallWindow,
+  furnitureExtent,
+  furnitureModel,
   RoomDoc,
   ShapeSurface,
   Vec3,
@@ -64,6 +69,8 @@ export interface SurfaceStyle {
   showCeiling: boolean;
   /** Fade the room (results mode). */
   faded: boolean;
+  heatmap: boolean;
+  showFurniture: boolean;
   /** Show corner handles (edit mode, editable). */
   showCorners: boolean;
 }
@@ -75,6 +82,7 @@ interface WallEntry {
   height: number;
   /** Outer walls are cut away when they face the camera; column walls stay solid. */
   cutaway: boolean;
+  windows: { id: string; group: Group; frame: MeshStandardMaterial; glass: MeshStandardMaterial }[];
 }
 
 /** A floor or ceiling panel, or a riser (whose `id` is the panel it belongs to). */
@@ -85,10 +93,13 @@ interface PanelEntry {
   outline: LineSegments | null;
 }
 
-/** A furniture box: its faces share one material; the outline shows when it is selected. */
+/** Detailed furniture has a separate, invisible acoustic shape for stacking. */
 interface FurnitureEntry {
   group: Group;
-  material: MeshStandardMaterial;
+  materials: MeshStandardMaterial[];
+  bounds: Group;
+  model?: ReturnType<typeof buildModel>;
+  key: string;
   outline: LineSegments;
 }
 
@@ -170,7 +181,16 @@ export class RoomLayer {
 
   /** Rebuilds all meshes; cheap with this few surfaces. */
   build(doc: RoomDoc, colour: (materialId: string) => string): void {
-    this.clear();
+    // Detach reusable meshes before disposing world-space surfaces.
+    const reuse = new Map<string, ReturnType<typeof buildModel>>();
+    for (const f of doc.furniture) {
+      const old = this.furniture.get(f.id);
+      if (old?.model && old.key === modelKey(f)) {
+        old.model.group.removeFromParent();
+        reuse.set(f.id, old.model);
+      }
+    }
+    this.clear(reuse);
     this.doc = doc;
     const shape = roomShape(doc);
     const c = boundsCentre(bounds(doc.vertices));
@@ -180,7 +200,7 @@ export class RoomLayer {
     for (const { wall, segment: seg, length: len, normal: n, ref } of allWalls(doc)) {
       const surface = byId.get(wall.id);
       if (len < EPS || !surface) continue; // zero-length connector mid-drag
-      this.addWall(surface, seg.a, seg.b, n, ref.loop === 0, colour(wall.materialId));
+      this.addWall(surface, seg.a, seg.b, n, ref.loop === 0, colour(wall.materialId), (wall.windows ?? []).filter(w => byId.has(w.id)));
     }
 
     for (const s of shape.surfaces) {
@@ -208,7 +228,7 @@ export class RoomLayer {
       this.panels.push({ mesh, id, tree: s.kind, outline });
     }
 
-    for (const f of doc.furniture) this.addFurniture(f.id, shape.surfaces.filter((s) => s.boxOf === f.id), colour(f.materialId));
+    for (const f of doc.furniture) this.addFurniture(doc, f, shape.surfaces.filter((s) => s.boxOf === f.id), colour(f.materialId), reuse.get(f.id));
 
     for (const [tree, root] of [
       ['floor', doc.floor],
@@ -236,7 +256,7 @@ export class RoomLayer {
    * A wall as its polygon (bottom along the floor, top along the ceiling) extruded outward. Local
    * axes: x along the wall, y up from its lowest point, z across it; scaling y cuts it down.
    */
-  private addWall(surface: ShapeSurface, a: { x: number; z: number }, b: { x: number; z: number }, n: { x: number; z: number }, cutaway: boolean, colour: string): void {
+  private addWall(surface: ShapeSurface, a: { x: number; z: number }, b: { x: number; z: number }, n: { x: number; z: number }, cutaway: boolean, colour: string, openings: readonly WallWindow[]): void {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const along = new Vector3((b.x - a.x) / len, 0, (b.z - a.z) / len);
     const up = new Vector3(0, 1, 0);
@@ -244,7 +264,11 @@ export class RoomLayer {
     const y0 = Math.min(...surface.polygon.map((p) => p.y));
     const height = Math.max(...surface.polygon.map((p) => p.y)) - y0;
     const outline2d = surface.polygon.map((p) => new Vector2((p.x - a.x) * along.x + (p.z - a.z) * along.z, p.y - y0));
-    const geom = new ExtrudeGeometry(new Shape(outline2d), { depth: WALL_THICKNESS, bevelEnabled: false });
+    const shape = new Shape(outline2d);
+    const holes = surface.holes.map(ring => ring.map(p =>
+      new Vector2((p.x - a.x) * along.x + (p.z - a.z) * along.z, p.y - y0)));
+    for (const ring of holes) shape.holes.push(new Path(ring));
+    const geom = new ExtrudeGeometry(shape, { depth: WALL_THICKNESS, bevelEnabled: false });
     // Extrusion runs along local +z; make it end up outside the room.
     if (across.x * n.x + across.z * n.z < 0) geom.translate(0, 0, -WALL_THICKNESS);
     const mesh = new Mesh<BufferGeometry, MeshStandardMaterial>(geom, new MeshStandardMaterial({ color: colour, roughness: 0.85 }));
@@ -256,21 +280,40 @@ export class RoomLayer {
     outline.raycast = () => undefined;
     mesh.add(outline);
     this.group.add(mesh);
-    this.walls.set(surface.id, { mesh, outline, normal: new Vector3(n.x, 0, n.z), height: Math.max(height, EPS), cutaway });
+    const windows = holes.map((ring, i) => {
+      const w = openings[i];
+      const entry = windowMesh(w);
+      entry.group.position.set(ring[0].x + w.width / 2, ring[0].y + w.height / 2,
+        (across.x * n.x + across.z * n.z < 0 ? -1 : 1) * WALL_THICKNESS / 2);
+      mesh.add(entry.group);
+      return entry;
+    });
+    this.walls.set(surface.id, { mesh, outline, normal: new Vector3(n.x, 0, n.z), height: Math.max(height, EPS), cutaway, windows });
   }
 
   /** A box from its faces (sides, top, and the bottom of a floating box); the group carries the pick tag. */
-  private addFurniture(id: string, faces: readonly ShapeSurface[], colour: string): void {
-    if (!faces.length) return;
+  private addFurniture(doc: RoomDoc, f: Furniture, faces: readonly ShapeSurface[], colour: string,
+                       cached?: ReturnType<typeof buildModel>): void {
+    const { id } = f;
+    const type = furnitureModel(f.modelId).id;
+    const model = type === 'box' ? undefined : cached ?? buildModel(type, f);
+    const bounds = new Group();
     const group = new Group();
     group.userData = { id, kind: 'furniture' satisfies PickKind };
     const material = new MeshStandardMaterial({ color: colour, roughness: 0.8, side: DoubleSide });
+    if (model) {
+      model.group.position.set(f.x, furnitureExtent(doc, f).bottom, f.z);
+      model.group.rotation.y = -f.yawDeg * Math.PI / 180;
+      group.add(model.group);
+    }
+    bounds.visible = !model;
+    group.add(bounds);
     const edges: number[] = [];
     for (const s of faces) {
       const geom = Math.abs(s.normal.y) > 0.5 ? fanGeometry(s.polygon) : verticalGeometry(s.polygon);
       const face = new Mesh(geom, material);
       face.castShadow = face.receiveShadow = true;
-      group.add(face);
+      bounds.add(face);
       for (let i = 0; i < s.polygon.length; i++) {
         const p = s.polygon[i];
         const q = s.polygon[(i + 1) % s.polygon.length];
@@ -284,7 +327,7 @@ export class RoomLayer {
     outline.raycast = () => undefined;
     group.add(outline);
     this.group.add(group);
-    this.furniture.set(id, { group, material, outline });
+    this.furniture.set(id, { group, bounds, materials: model?.materials ?? [material], outline, model, key: modelKey(f) });
   }
 
   /** A seam as a thin strip on the panels' surface, slightly into the room so it wins picks. */
@@ -316,6 +359,13 @@ export class RoomLayer {
     for (const [id, w] of this.walls) {
       tint(w.mesh.material, id);
       w.outline.visible = id === style.selectedId;
+      for (const pane of w.windows) {
+        tint(pane.frame, pane.id);
+        tint(pane.glass, pane.id);
+        pane.frame.transparent = style.faded;
+        pane.frame.opacity = style.faded ? .5 : 1;
+        pane.glass.opacity = style.faded ? .22 : .64;
+      }
     }
 
     // The tree the selection is in (a panel or a seam): its seams show, and a ceiling shows itself.
@@ -336,10 +386,14 @@ export class RoomLayer {
       }
     }
     for (const [id, f] of this.furniture) {
-      tint(f.material, id);
+      f.group.visible = !style.heatmap || style.showFurniture;
+      for (const mat of f.materials) {
+        tint(mat, id);
+        mat.transparent = style.faded;
+        mat.depthWrite = !style.heatmap;
+        mat.opacity = style.heatmap ? .32 : style.faded ? .5 : 1;
+      }
       f.outline.visible = id === style.selectedId || !!style.selectedIds?.has(id);
-      f.material.transparent = style.faded;
-      f.material.opacity = style.faded ? 0.5 : 1;
     }
     for (const s of this.seams) {
       s.mesh.visible = !style.faded && s.tree === tree;
@@ -359,7 +413,9 @@ export class RoomLayer {
     const dir = cameraPos.clone().sub(this.centre).normalize();
     const faded = this.style?.faded ?? false;
     for (const [id, w] of this.walls) {
-      const cut = w.cutaway && w.normal.dot(dir) > CUTAWAY_THRESHOLD && id !== this.style?.selectedId;
+      const cut = w.cutaway && w.normal.dot(dir) > CUTAWAY_THRESHOLD && id !== this.style?.selectedId &&
+        !w.windows.some(pane => pane.id === this.style?.selectedId);
+      for (const pane of w.windows) pane.group.visible = !cut;
       w.mesh.scale.y = cut ? Math.min(1, CUTAWAY_HEIGHT / w.height) : 1;
       const opacity = cut ? CUTAWAY_OPACITY : faded ? 0.5 : 1;
       w.mesh.material.transparent = opacity < 1;
@@ -384,10 +440,13 @@ export class RoomLayer {
 
   /** The furniture boxes, for placing and pasting onto their tops. */
   furnitureGroups(): Object3D[] {
-    return [...this.furniture.values()].map((f) => f.group);
+    return [...this.furniture.values()].map((f) => f.bounds);
   }
 
-  private clear(): void {
+  clear(reuse = new Map<string, ReturnType<typeof buildModel>>()): void {
+    for (const [id, entry] of this.furniture) {
+      if (!reuse.has(id)) entry.model?.map.dispose();
+    }
     const disposed = new Set<unknown>();
     for (const child of [...this.group.children]) {
       child.traverse((o) => {
@@ -408,4 +467,34 @@ export class RoomLayer {
     this.seams = [];
     this.furniture.clear();
   }
+}
+
+function modelKey(f: Furniture): string {
+  return [f.modelId, f.width, f.height, f.depth].join('/');
+}
+
+/** Wall-local frame, inset glazing, mullions and projecting sill. */
+function windowMesh(w: WallWindow) {
+  const group = new Group();
+  group.userData = { kind: 'window' satisfies PickKind, id: w.id };
+  const frame = new MeshStandardMaterial({ color: 0xf3efe6, roughness: .55 });
+  const glass = new MeshStandardMaterial({
+    color: 0x94c4d6, emissive: 0x000000, roughness: .16, transparent: true, opacity: .64, depthWrite: false,
+  });
+  const { width, height, panes } = w;
+  const trim = Math.min(.055, width / (panes * 4), height * .15);
+  function bar(x: number, y: number, sx: number, sy: number, depth: number, material = frame) {
+    const mesh = new Mesh(new BoxGeometry(sx, sy, depth), material);
+    mesh.position.set(x, y, 0);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  bar(0, 0, width - 2 * trim, height - 2 * trim, .008, glass);
+  for (const sign of [-1, 1]) {
+    bar(sign * (width - trim) / 2, 0, trim, height - 2 * trim, WALL_THICKNESS);
+    bar(0, sign * (height - trim) / 2, width, trim, sign === -1 ? .17 : WALL_THICKNESS);
+  }
+  for (let i = 1; i < panes; i++)
+    bar((i / panes - .5) * (width - 2 * trim), 0, trim * .7, height - 2 * trim, .065);
+  return { group, frame, glass, id: w.id };
 }

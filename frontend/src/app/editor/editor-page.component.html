@@ -37,7 +37,7 @@
       <div
         class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-md bg-slate-800/90 px-3 py-1.5 text-sm shadow"
       >
-        Click on the floor to place a {{ p === 'furniture' ? 'box' : p }} · Esc to cancel
+        Click to place {{ p === 'furniture' ? store.placementModel().label : p }} · Esc to cancel
       </div>
     }
     <div class="pointer-events-none absolute hints text-xs">

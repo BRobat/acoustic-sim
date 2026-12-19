@@ -23,7 +23,9 @@ public sealed record Furniture(
     double Height,
     double YawDeg = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    double Elevation = 0)
+    double Elevation = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ModelId = null)
 {
     /// <summary>True when the box is lifted off the floor (it has a bottom face and air below).</summary>
     public bool Floats() => Elevation > 0;

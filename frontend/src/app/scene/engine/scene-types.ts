@@ -1,4 +1,4 @@
-import type { SimMethod } from '../../core/api/dto';
+import type { Palette } from '../../core/settings/palette';
 import type { EditorMode, PlacementKind } from '../../editor/editor-types';
 import type { P2, RoomDoc, Selection, SliceLinks } from '../../editor/room-model';
 import type { HeatLayer, RayData, WaveData } from '../../results/result-types';
@@ -47,7 +47,10 @@ export interface EditorView {
 export interface HeatmapView {
   layers: readonly HeatLayer[];
   range: { min: number; max: number } | null;
-  colour: (m: SimMethod) => string;
+  palette: Palette;
+  opacity: number;
+  contours: boolean;
+  showFurniture: boolean;
   smooth: boolean;
   /** Height of the heatmap plane; the pointer probe intersects it. */
   probeHeight: number;

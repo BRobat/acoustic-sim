@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { EditorMode, EditorStore, PlacementKind } from '../editor/editor.store';
-import { Issue, SelectionKind, hasWall } from '../editor/room-model';
+import { FURNITURE_MODELS, ROOM_TYPES, FurnitureModel, Issue, SelectionKind, findWindow, hasWall } from '../editor/room-model';
 import { MAX_ROOM_NAME, RoomSessionService } from '../editor/room-session.service';
 import { UserMenuComponent } from './user-menu.component';
 
@@ -18,6 +18,23 @@ import { UserMenuComponent } from './user-menu.component';
 export class TopBarComponent {
   protected readonly store = inject(EditorStore);
   protected readonly session = inject(RoomSessionService);
+  protected readonly categories = ['All', ...ROOM_TYPES] as const;
+  protected readonly category = signal<typeof this.categories[number]>('All');
+  protected readonly models = computed(() => {
+    const room = this.category();
+    return room === 'All' ? FURNITURE_MODELS : FURNITURE_MODELS.filter(m => m.rooms.includes(room));
+  });
+
+  protected filterFurniture(room: typeof this.categories[number], grid: HTMLElement): void {
+    this.category.set(room);
+    grid.scrollTop = 0;
+  }
+
+  protected chooseModel(model: FurnitureModel): void {
+    this.store.placementModel.set(model);
+    this.store.placement.set('furniture');
+  }
+
   protected readonly issuesOpen = signal(false);
   protected readonly maxName = MAX_ROOM_NAME;
 
@@ -51,7 +68,7 @@ export class TopBarComponent {
   protected focusIssue(issue: Issue): void {
     const doc = this.store.room();
     for (const id of issue.ids) {
-      const kind: SelectionKind | null = hasWall(doc, id)
+      const kind: SelectionKind | null = findWindow(doc, id) ? 'window' : hasWall(doc, id)
         ? 'wall'
         : doc.sources.some((s) => s.id === id)
           ? 'source'

@@ -5,7 +5,8 @@ import { SettingsService } from '../core/settings/settings.service';
 import { BANDS_HZ } from '../editor/room-model';
 import { EditorStore } from '../editor/editor.store';
 import { SimulationsStore } from '../simulate/simulations.store';
-import { METRICS, SHORT_LABEL, bandLabel, formatValue } from './format';
+import { compositeColour, HEAT_BASE, heatRamp, methodTint } from './heat-scale';
+import { METRICS, SHORT_LABEL, bandLabel, metricInfo } from './format';
 import { METHODS, ResultsStore, SPEEDS, ShowMode } from './results.store';
 
 /** Results side panel (spec §8): run, methods, metric, band, heatmap legend, animation controls. */
@@ -28,7 +29,14 @@ export class ResultsPanelComponent {
   protected readonly speeds = SPEEDS;
   protected readonly label = SHORT_LABEL;
   protected readonly bandLabel = bandLabel;
-  protected readonly value = formatValue;
+  protected readonly unit = computed(() => metricInfo(this.store.metric()).unit);
+  protected readonly ticks = computed(() => {
+    const range = this.store.range();
+    if (!range) return [];
+    const step = (range.max - range.min) / 4;
+    const digits = Math.max(metricInfo(this.store.metric()).decimals, Math.ceil(-Math.log10(step)));
+    return Array.from({ length: 5 }, (_, i) => (range.min + step * i).toFixed(digits));
+  });
   protected readonly round = Math.round;
   protected readonly showModes: { id: ShowMode; label: string }[] = [
     { id: 'heatmap', label: 'Heatmap' },
@@ -48,23 +56,15 @@ export class ResultsPanelComponent {
     return m === 'Wave' ? c.fdtd : c.rays;
   }
 
-  /** The shader's ramp (tint · t at alpha 0.15 + 0.6 t) over its dark backing. */
   protected gradient(m: SimMethod): string {
-    const c = rgb(this.colour(m));
-    const stops = [0, 0.25, 0.5, 0.75, 1].map((t) => css(c.map((v) => v * t * (0.15 + 0.6 * t))));
-    return `linear-gradient(to right, ${stops.join(', ')})`;
+    const palette = this.settings.palette();
+    const colours = this.legend().length === 2
+      ? [HEAT_BASE, compositeColour(methodTint(m, palette))]
+      : heatRamp(m, palette);
+    return `linear-gradient(to right, ${colours.join(', ')})`;
   }
 
   protected bothColour(): string {
-    const [a, b] = METHODS.map((m) => rgb(this.colour(m)));
-    return css(a.map((v, i) => Math.min(255, (v + b[i]) * 0.75)));
+    return compositeColour(...METHODS.map(m => methodTint(m, this.settings.palette())));
   }
-}
-
-function rgb(hex: string): number[] {
-  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-}
-
-function css(c: number[]): string {
-  return `rgb(${c.map(Math.round).join(' ')})`;
 }

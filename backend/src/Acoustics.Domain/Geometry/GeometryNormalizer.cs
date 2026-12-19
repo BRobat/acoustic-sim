@@ -33,7 +33,11 @@ public static class GeometryNormalizer
         for (int k = 0; k < n; k++)
         {
             vertices[k] = loop.Vertices[n - 1 - k];
-            walls[k] = loop.Walls[((n - 2 - k) % n + n) % n];
+            var wall = loop.Walls[((n - 2 - k) % n + n) % n];
+            walls[k] = wall.Windows is null ? wall : wall with
+            {
+                Windows = wall.Windows.Select(w => w with { Offset = -w.Offset }).ToArray()
+            };
         }
         return new WallLoop(vertices, walls);
     }

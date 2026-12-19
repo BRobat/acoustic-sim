@@ -72,6 +72,19 @@ export function sharedRange(layers: readonly Float32Array[]): { min: number; max
   return { min, max };
 }
 
+/** Display limits only. Quantiles use finite cells across both methods to keep comparisons stable. */
+export function focusedRange(layers: readonly Float32Array[]): { min: number; max: number } | null {
+  const values = new Float32Array(layers.reduce((n, layer) => n + layer.length, 0));
+  let n = 0;
+  for (const layer of layers) for (const v of layer) if (Number.isFinite(v)) values[n++] = v;
+  const trim = Math.floor(n * .02);
+  if (!trim) return null;
+  const sorted = values.subarray(0, n).sort();
+  const min = sorted[trim];
+  const max = sorted[n - 1 - trim];
+  return max - min < 1e-4 || (min === sorted[0] && max === sorted[n - 1]) ? null : { min, max };
+}
+
 /** The value of the cell containing (x, z), or null outside the grid or without a value. */
 export function sampleGrid(grid: GridResultDto, values: Float32Array, x: number, z: number): number | null {
   const i = Math.round((x - grid.originX) / grid.spacingM);

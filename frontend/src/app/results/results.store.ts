@@ -11,6 +11,7 @@ import {
   BlobArray,
   Metric,
   decodeBlob,
+  focusedRange,
   gridSlice,
   heatAvailable,
   rayDuration,
@@ -40,7 +41,11 @@ export class ResultsStore {
   readonly metric = signal<Metric>('spl');
   readonly band = signal<Band>(3);
   readonly show = signal<ShowMode>('heatmap');
-  readonly smooth = signal(false);
+  readonly smooth = signal(true);
+  readonly focusScale = signal(false);
+  readonly contours = signal(false);
+  readonly opacity = signal(0.9);
+  readonly showFurniture = signal(true);
   readonly showPaths = signal(false);
   readonly playing = signal(false);
   readonly speed = signal(SPEEDS[2]);
@@ -73,7 +78,10 @@ export class ResultsStore {
   /** Every available method's heatmap, whether toggled on or not (so the scale is stable). */
   readonly heat = signal<readonly HeatLayer[]>([]);
   readonly layersLoading = signal(false);
-  readonly range = computed(() => sharedRange(this.heat().map((l) => l.values)));
+  private readonly arrays = computed(() => this.heat().map(l => l.values));
+  readonly fullRange = computed(() => sharedRange(this.arrays()));
+  private readonly focusRange = computed(() => focusedRange(this.arrays()));
+  readonly range = computed(() => this.focusScale() ? this.focusRange() ?? this.fullRange() : this.fullRange());
   readonly wave = signal<WaveData | null>(null);
   readonly rays = signal<RayData | null>(null);
   readonly durationMs = computed(() => {

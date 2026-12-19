@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { NumberFieldComponent } from '../../core/ui/number-field.component';
 import { EditorStore } from '../editor.store';
-import { FurniturePatch, MIN_FURNITURE_SIZE, furnitureExtent, setFurnitureMaterial, updateFurniture } from '../room-model';
+import { FURNITURE_MODELS, furnitureModel, FurniturePatch, MIN_FURNITURE_SIZE, furnitureExtent, setFurnitureMaterial, updateFurniture } from '../room-model';
 import { MaterialPickerComponent } from './material-picker.component';
 
 /**
@@ -18,6 +18,8 @@ import { MaterialPickerComponent } from './material-picker.component';
 export class FurniturePanelComponent {
   protected readonly store = inject(EditorStore);
   readonly id = input.required<string>();
+  protected readonly models = FURNITURE_MODELS;
+  protected readonly model = furnitureModel;
   protected readonly minSize = MIN_FURNITURE_SIZE;
   protected readonly box = computed(() => this.store.room().furniture.find((f) => f.id === this.id()));
   /** Every selected box (a group when more than one). */

@@ -13,3 +13,5 @@ export * from './validate';
 export * from './panel-layout';
 export * from './panels';
 export * from './furniture';
+export * from './catalogue';
+export * from './windows';

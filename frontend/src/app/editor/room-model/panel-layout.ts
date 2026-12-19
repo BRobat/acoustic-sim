@@ -5,7 +5,7 @@
  */
 import { P2, pointInPolygon, pointSegmentDistance } from './geometry';
 import { allLoops } from './loops';
-import { CutLine, Furniture, PanelLeaf, PanelNode, Plane, RoomDoc, Vec3, isSplit } from './types';
+import { CutLine, Furniture, WallWindow, PanelLeaf, PanelNode, Plane, RoomDoc, Vec3, isSplit } from './types';
 
 const PROBE = 1e-6; // how far off a line we look to see which panel is there
 const TINY = 1e-9;
@@ -316,10 +316,15 @@ export function wallPolygon(
   allCuts: readonly CutLine[] = [...cuts(doc.floor), ...cuts(doc.ceiling)],
   topY?: number,
 ): Vec3[] {
+  const { bottom, top } = wallProfile(doc, a, b, allCuts, topY);
+  return simplify3([...bottom, ...top.reverse()]);
+}
+
+function wallProfile(doc: RoomDoc, a: P2, b: P2, allCuts: readonly CutLine[], topY?: number) {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const length = Math.hypot(dx, dz);
-  if (length < TINY) return [];
+  if (length < TINY) return { bottom: [], top: [] };
   const nx = -dz / length;
   const nz = dx / length;
   const ts = [0, 1];
@@ -346,7 +351,48 @@ export function wallPolygon(
       top.push({ x, y: topY ?? panelY(ceiling, doc.height, x, z), z });
     }
   }
-  return simplify3([...bottom, ...top.reverse()]);
+  return { bottom, top };
+}
+
+export const WINDOW_GAP = .05;
+
+/** Cut windows into the wall only when the entire opening fits, including across panel steps. */
+export function windowLayout(doc: RoomDoc, a: P2, b: P2, windows: readonly WallWindow[]) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const at = (u: number) => ({
+    x: a.x + (b.x - a.x) * (.5 + u / length),
+    z: a.z + (b.z - a.z) * (.5 + u / length),
+  });
+  const spans: { window: WallWindow; polygon: Vec3[] }[] = [];
+  const errors: { id: string; message: string }[] = [];
+  for (const w of windows) {
+    const fail = (message: string) => errors.push({ id: w.id, message });
+    if (![w.width, w.height, w.offset, w.sill].every(Number.isFinite) || w.width < .2 || w.height < .2 ||
+        !Number.isInteger(w.panes) || w.panes < 1 || w.panes > 6 || w.sill < WINDOW_GAP) {
+      fail('Use at least 0.2 m width and height, 0.05 m sill and 1–6 panes.');
+      continue;
+    }
+    if (Math.abs(w.offset) + w.width / 2 > length / 2 - WINDOW_GAP + 1e-6) {
+      fail('Leave 0.05 m between the window and each wall end.');
+      continue;
+    }
+    const left = at(w.offset - w.width / 2);
+    const right = at(w.offset + w.width / 2);
+    const profile = wallProfile(doc, left, right, [...cuts(doc.floor), ...cuts(doc.ceiling)]);
+    const y = Math.max(...profile.bottom.map(p => p.y)) + w.sill;
+    const high = y + w.height;
+    if (high > Math.min(...profile.top.map(p => p.y)) - WINDOW_GAP + 1e-6) {
+      fail('Leave 0.05 m above the window below the ceiling.');
+      continue;
+    }
+    if (spans.some(s => Math.abs(s.window.offset - w.offset) < (s.window.width + w.width) / 2 + WINDOW_GAP - 1e-6 &&
+        Math.min(high, s.polygon[2].y) > Math.max(y, s.polygon[0].y) - WINDOW_GAP + 1e-6)) {
+      fail('Leave 0.05 m between windows.');
+      continue;
+    }
+    spans.push({ window: w, polygon: [{ ...left, y }, { ...right, y }, { ...right, y: high }, { ...left, y: high }] });
+  }
+  return { spans, errors };
 }
 
 function panelSurface(leaf: PanelLeaf, rings: Ring[], defaultY: number, ceiling: boolean): { surface: ShapeSurface | null; integral: number } {
@@ -572,15 +618,20 @@ export function roomShape(doc: RoomDoc): RoomShape {
       const polygon = wallPolygon(doc, a, b, allCuts);
       if (polygon.length < 3) continue;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const { spans } = windowLayout(doc, a, b, loop.walls[i].windows ?? []);
+      const normal = { x: -(b.z - a.z) / len, y: 0, z: (b.x - a.x) / len };
       surfaces.push({
         id: loop.walls[i].id,
         kind: 'wall',
         materialId: loop.walls[i].materialId,
         polygon,
-        holes: [],
-        normal: { x: -(b.z - a.z) / len, y: 0, z: (b.x - a.x) / len },
-        area: polygonArea3(polygon),
+        holes: spans.map(s => s.polygon),
+        normal,
+        area: polygonArea3(polygon) - spans.reduce((sum, s) => sum + s.window.width * s.window.height, 0),
       });
+      for (const { window: w, polygon } of spans) {
+        surfaces.push({ id: w.id, kind: 'wall', materialId: w.materialId, polygon, holes: [], normal, area: w.width * w.height });
+      }
     }
   }
   const rings = planRings(doc);
