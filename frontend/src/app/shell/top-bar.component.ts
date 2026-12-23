@@ -11,7 +11,7 @@ import { UserMenuComponent } from './user-menu.component';
   selector: 'app-top-bar',
   imports: [RouterLink, DatePipe, UserMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex h-12 shrink-0 items-center gap-3 border-b border-slate-700 bg-slate-900 px-3' },
+  host: { class: 'flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-3' },
   templateUrl: './top-bar.component.html',
   styleUrl: './top-bar.component.css',
 })

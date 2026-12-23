@@ -4,10 +4,10 @@
       class="pointer-events-auto flex max-w-sm items-start gap-3 rounded-md px-4 py-2 text-sm shadow-lg"
       [class]="
         t.kind === 'error'
-          ? 'bg-red-700 text-white'
+          ? 'border border-red-300 bg-red-50 text-red-800'
           : t.kind === 'success'
-            ? 'bg-emerald-700 text-white'
-            : 'bg-slate-700 text-slate-100'
+            ? 'border border-emerald-300 bg-emerald-50 text-emerald-800'
+            : 'border border-line bg-surface text-ink'
       "
     >
       <span class="flex-1">{{ t.message }}</span>

@@ -35,7 +35,7 @@ export class HeatReadoutComponent {
     }));
     if (samples.length === 2) {
       const [rays, fdtd] = samples;
-      lines.push({ label: 'FDTD − Rays', colour: '#94a3b8', text: formatDelta(metric, fdtd.v, rays.v) });
+      lines.push({ label: 'FDTD − Rays', colour: '#586760', text: formatDelta(metric, fdtd.v, rays.v) });
     }
     return { px: p.px, py: p.py, lines };
   });

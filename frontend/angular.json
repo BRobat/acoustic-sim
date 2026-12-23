@@ -70,7 +70,8 @@
               "buildTarget": "acoustic-sim:build:production"
             },
             "development": {
-              "buildTarget": "acoustic-sim:build:development"
+              "buildTarget": "acoustic-sim:build:development",
+              "proxyConfig": "proxy.conf.json"
             },
             "mock": {
               "buildTarget": "acoustic-sim:build:mock"

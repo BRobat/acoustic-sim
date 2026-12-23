@@ -39,7 +39,7 @@
           (commit)="patch({ pitchDeg: $event })"
         />
       </div>
-      <p class="mt-2 text-xs text-slate-400">Or use the rotate gizmo in the view.</p>
+      <p class="mt-2 text-xs text-muted">Or use the rotate gizmo in the view.</p>
     }
   </section>
   <section class="panel-section">
@@ -72,6 +72,6 @@
     }
   </section>
   <section class="panel-section">
-    <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete source <kbd class="text-xs text-slate-400">Del</kbd></button>
+    <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete source <kbd class="text-xs text-muted">Del</kbd></button>
   </section>
 }

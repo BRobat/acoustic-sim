@@ -1,5 +1,5 @@
-<header class="flex h-12 shrink-0 items-center gap-3 border-b border-slate-700 bg-slate-900 px-4">
-  <span class="text-sm font-semibold tracking-tight text-sky-400">acoustic-sim</span>
+<header class="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-4">
+  <span class="text-sm font-semibold tracking-tight text-accent">acoustic-sim</span>
   <app-user-menu class="ml-auto" />
 </header>
 
@@ -13,26 +13,26 @@
 
   @switch (state()) {
     @case ('loading') {
-      <p class="text-sm text-slate-400">Loading…</p>
+      <p class="text-sm text-muted">Loading…</p>
     }
     @case ('error') {
-      <p class="text-sm text-red-300">
+      <p class="text-sm text-red-700">
         Could not load your rooms.
-        <button class="ml-1 text-sky-400 hover:underline" (click)="load()">Retry</button>
+        <button class="ml-1 text-accent hover:underline" (click)="load()">Retry</button>
       </p>
     }
     @default {
       @if (rooms().length === 0) {
-        <div class="rounded-lg border border-dashed border-slate-700 p-10 text-center text-sm text-slate-400">
+        <div class="rounded-lg border border-dashed border-line p-10 text-center text-sm text-muted">
           No rooms yet. Create one to start with a 6 × 4 × 3 m rectangle.
         </div>
       } @else {
-        <ul class="divide-y divide-slate-800 rounded-lg border border-slate-700 bg-slate-900">
+        <ul class="divide-y divide-line rounded-lg border border-line bg-surface">
           @for (r of rooms(); track r.id) {
-            <li class="group flex items-center gap-3 px-4 py-3 hover:bg-slate-800/60">
+            <li class="group flex items-center gap-3 px-4 py-3 hover:bg-hover">
               <a class="min-w-0 flex-1" [routerLink]="['/rooms', r.id]">
                 <span class="block truncate font-medium">{{ r.name }}</span>
-                <span class="block text-xs text-slate-400">
+                <span class="block text-xs text-muted">
                   Version {{ r.latestVersionNo }} · updated {{ r.updatedAt | date: 'medium' }}
                 </span>
               </a>

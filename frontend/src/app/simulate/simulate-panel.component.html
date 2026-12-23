@@ -1,6 +1,6 @@
 <section class="panel-section">
   <h2 class="panel-title">Simulate</h2>
-  <p class="text-xs text-slate-400">
+  <p class="text-xs text-muted">
     Version {{ sim.versionNo() ?? '–' }}
     @if (editor.dirty() && !editor.readOnly()) {
       · unsaved changes will be saved first
@@ -17,7 +17,7 @@
       <label
         class="flex flex-1 cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-sm"
         [style.border-color]="sim.methods().has(m) ? methodColour(m) : null"
-        [class.border-slate-700]="!sim.methods().has(m)"
+        [class.border-line]="!sim.methods().has(m)"
       >
         <input type="checkbox" [checked]="sim.methods().has(m)" (change)="sim.toggleMethod(m)" [style.accent-color]="methodColour(m)" />
         <span class="h-2 w-2 rounded-full" [style.background]="methodColour(m)"></span>
@@ -26,17 +26,17 @@
     }
   </div>
   @if (sim.methods().size === 0) {
-    <p class="mt-2 text-xs text-red-300">Choose at least one method.</p>
+    <p class="mt-2 text-xs text-red-700">Choose at least one method.</p>
   }
 
   <span class="field-label mt-3">Preset</span>
-  <div class="flex rounded-md border border-slate-700 p-0.5" role="radiogroup" aria-label="Preset">
+  <div class="flex rounded-md border border-line p-0.5" role="radiogroup" aria-label="Preset">
     @for (p of presets; track p) {
       <button
         class="flex-1 rounded px-2 py-1 text-sm"
         role="radio"
         [attr.aria-checked]="sim.preset() === p"
-        [class]="sim.preset() === p ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+        [class]="sim.preset() === p ? 'bg-accent text-white' : 'text-ink hover:bg-hover'"
         (click)="sim.preset.set(p)"
       >
         {{ p }}
@@ -45,7 +45,7 @@
   </div>
 
   <button
-    class="mt-3 flex w-full items-center justify-between text-xs text-slate-400 hover:text-slate-200"
+    class="mt-3 flex w-full items-center justify-between text-xs text-muted hover:text-ink"
     [attr.aria-expanded]="advancedOpen()"
     (click)="advancedOpen.set(!advancedOpen())"
   >
@@ -66,17 +66,17 @@
             (input)="sim.setOverride(f.key, $any($event.target).value)"
           />
           @if (limitHint(f.key); as hint) {
-            <span class="mt-0.5 block text-xs text-slate-500">{{ hint }}</span>
+            <span class="mt-0.5 block text-xs text-muted">{{ hint }}</span>
           }
           @if (sim.parsedOverrides().errors[f.key]; as err) {
-            <span class="mt-0.5 block text-xs text-red-300">{{ err }}</span>
+            <span class="mt-0.5 block text-xs text-red-700">{{ err }}</span>
           }
         </label>
       }
       <div class="flex items-center justify-between">
-        <span class="text-xs text-slate-500">Empty = preset value.{{ sim.limits()?.enabled === false ? ' Limits are not enforced.' : '' }}</span>
+        <span class="text-xs text-muted">Empty = preset value.{{ sim.limits()?.enabled === false ? ' Limits are not enforced.' : '' }}</span>
         @if (overrideCount()) {
-          <button class="text-xs text-sky-400 hover:underline" (click)="sim.resetOverrides()">Reset</button>
+          <button class="text-xs text-accent hover:underline" (click)="sim.resetOverrides()">Reset</button>
         }
       </div>
     </div>
@@ -87,11 +87,11 @@
   <h3 class="panel-title flex items-center justify-between">
     Estimate
     @if (sim.estimating()) {
-      <span class="text-xs font-normal text-slate-500">updating…</span>
+      <span class="text-xs font-normal text-muted">updating…</span>
     }
   </h3>
   @if (sim.estimateError(); as e) {
-    <p class="rounded bg-red-950/60 px-2 py-1.5 text-xs text-red-300">{{ e }}</p>
+    <p class="rounded bg-red-50 px-2 py-1.5 text-xs text-red-700">{{ e }}</p>
   } @else if (sim.estimate(); as est) {
     <div class="space-y-2 text-sm" [class.opacity-60]="sim.estimating()">
       @if (est.geometric; as g) {
@@ -99,11 +99,11 @@
           <div class="flex justify-between font-medium">
             <span>{{ label.Geometric }}</span><span>~{{ duration(g.estSeconds) }}</span>
           </div>
-          <div class="text-xs text-slate-400">
+          <div class="text-xs text-muted">
             {{ count(g.rays) }} rays · {{ g.ismImages | number }} image sources
           </div>
           @if (!g.withinLimits) {
-            <div class="mt-1 text-xs text-red-300">Over a limit</div>
+            <div class="mt-1 text-xs text-red-700">Over a limit</div>
           }
         </div>
       }
@@ -112,40 +112,40 @@
           <div class="flex justify-between font-medium">
             <span>{{ label.Wave }}</span><span>~{{ duration(w.estSeconds) }}</span>
           </div>
-          <div class="text-xs text-slate-400">
+          <div class="text-xs text-muted">
             {{ count(w.cells) }} cells ({{ w.gridDx * 100 | number: '1.1-1' }} cm) · {{ w.memoryMb | number }} MB ·
             {{ count(w.steps) }} steps
           </div>
-          <div class="text-xs text-slate-300">Valid up to {{ w.validUpToHz | number }} Hz</div>
+          <div class="text-xs text-ink">Valid up to {{ w.validUpToHz | number }} Hz</div>
           @if (w.approximateGeometry) {
-            <div class="mt-1 text-xs text-amber-300">Approximate: angled walls become a staircase on the wave grid.</div>
+            <div class="mt-1 text-xs text-amber-800">Approximate: angled walls become a staircase on the wave grid.</div>
           }
           @if (!w.withinLimits) {
-            <div class="mt-1 text-xs text-red-300">Over a limit</div>
+            <div class="mt-1 text-xs text-red-700">Over a limit</div>
           }
         </div>
       }
       @for (w of warnings(); track w) {
-        <p class="text-xs text-amber-300">⚠ {{ w }}</p>
+        <p class="text-xs text-amber-800">⚠ {{ w }}</p>
       }
       @if (sim.limitsDisabled()) {
-        <span class="inline-block rounded bg-slate-700 px-2 py-0.5 text-xs text-slate-300">{{ limitsDisabledText }}</span>
+        <span class="inline-block rounded bg-hover px-2 py-0.5 text-xs text-ink">{{ limitsDisabledText }}</span>
       }
       @if (sim.overLimit()) {
-        <p class="rounded bg-red-950/60 px-2 py-1.5 text-xs text-red-300">
+        <p class="rounded bg-red-50 px-2 py-1.5 text-xs text-red-700">
           This run is over a server limit. Choose a lower preset or change the Advanced settings.
         </p>
       }
     </div>
   } @else if (!sim.estimating()) {
-    <p class="text-xs text-slate-500">Choose methods to see an estimate.</p>
+    <p class="text-xs text-muted">Choose methods to see an estimate.</p>
   }
 
   <button class="btn btn-primary mt-3 w-full py-2" [disabled]="!sim.canRun()" [title]="runBlockedReason() ?? ''" (click)="sim.run()">
     {{ sim.starting() ? 'Starting…' : editor.dirty() && !editor.readOnly() ? 'Save and run' : 'Run' }}
   </button>
   @if (runBlockedReason(); as why) {
-    <p class="mt-1 text-xs text-slate-500">{{ why }}</p>
+    <p class="mt-1 text-xs text-muted">{{ why }}</p>
   }
 </section>
 
@@ -153,18 +153,18 @@
   <h3 class="panel-title flex items-center justify-between">
     Jobs
     @if (realtime.state() !== 'connected') {
-      <span class="text-xs font-normal text-amber-300" title="Live updates are paused; the list refreshes on reconnect">
+      <span class="text-xs font-normal text-amber-800" title="Live updates are paused; the list refreshes on reconnect">
         {{ realtime.state() === 'reconnecting' || realtime.state() === 'connecting' ? 'Reconnecting…' : 'Offline' }}
       </span>
     }
   </h3>
   @if (sim.runViews().length === 0) {
-    <p class="text-xs text-slate-500">No simulations for this room yet.</p>
+    <p class="text-xs text-muted">No simulations for this room yet.</p>
   }
   <ul class="space-y-3">
     @for (run of sim.runViews(); track run.runId) {
-      <li class="rounded-md border border-slate-700 bg-slate-900/60">
-        <div class="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 text-xs text-slate-400">
+      <li class="rounded-md border border-line bg-surface/60">
+        <div class="flex items-center justify-between border-b border-line px-3 py-1.5 text-xs text-muted">
           <span>v{{ run.versionNo }} · {{ run.preset }}</span>
           <span>{{ run.createdAt | date: 'short' }}</span>
         </div>
@@ -178,23 +178,23 @@
               </span>
             </div>
             @if (active(job.status)) {
-              <div class="mt-1.5 h-1.5 overflow-hidden rounded bg-slate-800" role="progressbar"
+              <div class="mt-1.5 h-1.5 overflow-hidden rounded bg-line" role="progressbar"
                    [attr.aria-valuenow]="round(job.progress * 100)" aria-valuemin="0" aria-valuemax="100">
                 <div class="h-full transition-[width] duration-500" [style.width.%]="job.progress * 100"
                      [style.background]="methodColour(job.method)"></div>
               </div>
-              <div class="mt-1 flex items-center justify-between text-xs text-slate-400">
+              <div class="mt-1 flex items-center justify-between text-xs text-muted">
                 <span>{{ job.stage }}{{ job.status === 'Running' ? ' · ' + round(job.progress * 100) + '%' : '' }}
                   @if (job.etaSeconds !== null) { · ~{{ duration(job.etaSeconds) }} left }
                 </span>
-                <button class="text-sky-400 hover:underline disabled:opacity-50" [disabled]="job.cancelling" (click)="sim.cancel(job.jobId)">
+                <button class="text-accent hover:underline disabled:opacity-50" [disabled]="job.cancelling" (click)="sim.cancel(job.jobId)">
                   Cancel
                 </button>
               </div>
             } @else if (job.status === 'Failed') {
-              <p class="mt-1 text-xs text-red-300">{{ job.error || 'Failed' }}</p>
+              <p class="mt-1 text-xs text-red-700">{{ job.error || 'Failed' }}</p>
             } @else if (job.status === 'Succeeded') {
-              <button class="mt-1 text-xs text-sky-400 hover:underline" (click)="sim.viewResults(run.runId)">View results</button>
+              <button class="mt-1 text-xs text-accent hover:underline" (click)="sim.viewResults(run.runId)">View results</button>
             }
           </div>
         }

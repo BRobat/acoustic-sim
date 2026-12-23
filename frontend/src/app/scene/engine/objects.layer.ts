@@ -72,11 +72,11 @@ function labelSprite(text: string): Sprite {
   if (ctx) {
     ctx.font = font;
     const w = Math.min(512, ctx.measureText(text).width + 24);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+    ctx.fillStyle = 'rgba(255, 254, 250, 0.88)';
     ctx.beginPath();
     ctx.roundRect((512 - w) / 2, 4, w, 56, 12);
     ctx.fill();
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = '#253935';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 34);

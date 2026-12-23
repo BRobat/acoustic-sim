@@ -28,17 +28,17 @@
     <div class="flex h-16 items-end gap-1.5" role="img" [attr.aria-label]="'Absorption per band for ' + m.name">
       @for (a of m.absorption; track $index) {
         <div class="flex flex-1 flex-col items-center gap-0.5">
-          <span class="text-[10px] text-slate-400 tabular-nums">{{ a.toFixed(2) }}</span>
-          <div class="w-full rounded-t bg-sky-500/80" [style.height.px]="4 + a * 40"></div>
+          <span class="text-[10px] text-muted tabular-nums">{{ a.toFixed(2) }}</span>
+          <div class="w-full rounded-t bg-accent-hover/80" [style.height.px]="4 + a * 40"></div>
         </div>
       }
     </div>
-    <div class="mt-1 flex gap-1.5 text-[10px] text-slate-500">
+    <div class="mt-1 flex gap-1.5 text-[10px] text-muted">
       @for (b of bands; track b) {
         <span class="flex-1 text-center">{{ b >= 1000 ? b / 1000 + 'k' : b }}</span>
       }
     </div>
-    <p class="mt-1 text-xs text-slate-400">
+    <p class="mt-1 text-xs text-muted">
       Absorption α per band (Hz) · scattering s = {{ m.scattering.toFixed(2) }}
     </p>
   </div>

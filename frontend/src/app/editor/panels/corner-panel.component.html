@@ -5,12 +5,12 @@
       <app-number-field label="X" unit="m" [value]="c.x" [step]="step()" (commit)="set('x', $event)" />
       <app-number-field label="Z" unit="m" [value]="c.z" [step]="step()" (commit)="set('z', $event)" />
     </div>
-    <p class="mt-2 text-xs text-slate-400">Drag the handle on the floor to move the corner. Values snap to the grid.</p>
+    <p class="mt-2 text-xs text-muted">Drag the handle on the floor to move the corner. Values snap to the grid.</p>
   </section>
   <section class="panel-section">
     <button class="btn w-full" [disabled]="!deletable()" (click)="store.deleteSelectedCorner()">
-      Delete corner <kbd class="text-xs text-slate-400">Del</kbd>
+      Delete corner <kbd class="text-xs text-muted">Del</kbd>
     </button>
-    <p class="mt-2 text-xs text-slate-400">The two walls join; the longer one keeps its material.</p>
+    <p class="mt-2 text-xs text-muted">The two walls join; the longer one keeps its material.</p>
   </section>
 }

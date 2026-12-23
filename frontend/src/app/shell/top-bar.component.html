@@ -1,9 +1,9 @@
-<a class="text-sm font-semibold tracking-tight text-sky-400 hover:text-sky-300" routerLink="/rooms" title="All rooms">
+<a class="text-sm font-semibold tracking-tight text-accent hover:text-accent-hover" routerLink="/rooms" title="All rooms">
   ← Rooms
 </a>
 <input
   #name
-  class="input w-48 border-transparent bg-transparent hover:border-slate-600"
+  class="input w-48 border-transparent bg-transparent hover:border-line"
   aria-label="Room name"
   [maxLength]="maxName"
   [value]="store.roomName()"
@@ -28,11 +28,11 @@
   </select>
 }
 
-<nav class="ml-2 flex rounded-md border border-slate-700 p-0.5" aria-label="Mode">
+<nav class="ml-2 flex rounded-md border border-line p-0.5" aria-label="Mode">
   @for (m of modes; track m.id) {
     <button
       class="rounded px-3 py-1 text-sm"
-      [class]="store.mode() === m.id ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+      [class]="store.mode() === m.id ? 'bg-accent text-white' : 'text-ink hover:bg-hover'"
       [attr.aria-pressed]="store.mode() === m.id"
       (click)="setMode(m.id)"
     >
@@ -45,7 +45,7 @@
   <div class="ml-2 flex items-center gap-1">
     <button class="btn" title="Undo (Ctrl/Cmd+Z)" [disabled]="!store.canUndo()" (click)="store.undo()">↶</button>
     <button class="btn" title="Redo (Shift+Ctrl/Cmd+Z)" [disabled]="!store.canRedo()" (click)="store.redo()">↷</button>
-    <span class="mx-1 h-5 w-px bg-slate-700"></span>
+    <span class="mx-1 h-5 w-px bg-line"></span>
     <button
       class="btn"
       [class.btn-active]="store.placement() === 'source'"
@@ -98,7 +98,7 @@
     </span>
   }
   @if (store.dirty() && !store.readOnly()) {
-    <span class="text-xs text-slate-400">Unsaved changes</span>
+    <span class="text-xs text-muted">Unsaved changes</span>
   }
   @if (!store.readOnly()) {
     <button
@@ -113,7 +113,7 @@
   @let issues = store.blockingIssues();
   <button
     class="btn"
-    [class]="issues.length ? 'border-red-500 text-red-300' : 'text-emerald-300'"
+    [class]="issues.length ? 'border-red-500 text-red-700' : 'text-emerald-800'"
     [attr.aria-expanded]="issuesOpen()"
     (click)="issuesOpen.set(!issuesOpen())"
   >
@@ -121,13 +121,13 @@
   </button>
   @if (issuesOpen() && issues.length) {
     <ul
-      class="absolute top-full right-0 z-30 mt-2 max-h-80 w-80 overflow-auto rounded-md border border-slate-600 bg-slate-800 py-1 shadow-xl"
+      class="absolute top-full right-0 z-30 mt-2 max-h-80 w-80 overflow-auto rounded-md border border-line bg-surface py-1 shadow-xl"
     >
       @for (i of issues; track $index) {
         <li>
-          <button class="w-full px-3 py-2 text-left text-sm hover:bg-slate-700" (click)="focusIssue(i)">
-            <span class="block text-red-300">{{ i.message }}</span>
-            <span class="block text-xs text-slate-500">{{ i.code }}</span>
+          <button class="w-full px-3 py-2 text-left text-sm hover:bg-hover" (click)="focusIssue(i)">
+            <span class="block text-red-700">{{ i.message }}</span>
+            <span class="block text-xs text-muted">{{ i.code }}</span>
           </button>
         </li>
       }

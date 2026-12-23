@@ -1,6 +1,22 @@
 @import "tailwindcss";
 @import "uplot/dist/uPlot.min.css";
 
+/* Light theme shared by every page and panel. */
+@theme {
+  --color-canvas: #ecebe6;
+  --color-surface: #fffefa;
+  --color-hover: #e4ede8;
+  --color-line: #d3ddd6;
+  --color-ink: #253935;
+  --color-muted: #586760;
+  --color-accent: #175c50;
+  --color-accent-hover: #218372;
+}
+
+:root {
+  color-scheme: light;
+}
+
 html,
 body {
   height: 100%;
@@ -8,30 +24,30 @@ body {
 }
 
 body {
-  @apply bg-slate-900 text-slate-100 antialiased;
+  @apply bg-canvas text-ink antialiased;
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-1 text-sm text-slate-100 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-800;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-sm text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface;
   }
   .btn-primary {
-    @apply border-sky-500 bg-sky-600 text-white hover:bg-sky-500 disabled:hover:bg-sky-600;
+    @apply border-accent bg-accent text-white hover:bg-accent-hover disabled:hover:bg-accent;
   }
   .btn-active {
-    @apply border-sky-400 bg-sky-900/60;
+    @apply border-accent bg-hover text-accent;
   }
   .input {
-    @apply w-full rounded-md border border-slate-600 bg-slate-950 px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none;
+    @apply w-full rounded-md border border-line bg-white px-2 py-1 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none;
   }
   .field-label {
-    @apply mb-1 block text-xs font-medium tracking-wide text-slate-400 uppercase;
+    @apply mb-1 block text-xs font-medium tracking-wide text-muted uppercase;
   }
   .panel-section {
-    @apply border-b border-slate-700/70 px-4 py-3;
+    @apply border-b border-line px-4 py-3;
   }
   .panel-title {
-    @apply mb-2 text-sm font-semibold text-slate-200;
+    @apply mb-2 text-sm font-semibold text-ink;
   }
 }

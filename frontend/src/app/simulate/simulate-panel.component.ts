@@ -118,15 +118,15 @@ export class SimulatePanelComponent {
   protected chipClass(status: string): string {
     switch (status) {
       case 'Queued':
-        return 'bg-slate-700 text-slate-200';
+        return 'bg-hover text-ink';
       case 'Running':
-        return 'bg-sky-800 text-sky-100';
+        return 'bg-sky-100 text-sky-800';
       case 'Succeeded':
-        return 'bg-emerald-800 text-emerald-100';
+        return 'bg-emerald-100 text-emerald-800';
       case 'Failed':
-        return 'bg-red-800 text-red-100';
+        return 'bg-red-100 text-red-800';
       default:
-        return 'bg-slate-800 text-slate-400';
+        return 'bg-hover text-muted';
     }
   }
 }

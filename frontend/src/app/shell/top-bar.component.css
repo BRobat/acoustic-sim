@@ -40,10 +40,9 @@ nav button {
   background: #175c50;
   color: white;
 }
-.btn.text-emerald-300 { color: #175c50; }
-.btn.text-red-300 { color: #a32024; }
+.btn.text-emerald-800 { color: #175c50; }
+.btn.text-red-700 { color: #a32024; }
 .relative > span { color: #586760; }
-ul, app-user-menu { color: white; }
 :host > div { flex-wrap: wrap; }
 @media (max-width: 720px) {
   :host { max-height: 30dvh; overflow: auto; }

@@ -1,7 +1,7 @@
 @if (glazing(); as opening) {
   @let w = opening.item;
   <section class="panel-section">
-    <button class="mb-3 text-xs text-sky-400" (click)="store.select({ kind: 'wall', id: opening.wall.id })">← Wall</button>
+    <button class="mb-3 text-xs text-accent" (click)="store.select({ kind: 'wall', id: opening.wall.id })">← Wall</button>
     <h2 class="panel-title">Window</h2>
     <div class="grid grid-cols-2 gap-3">
       <app-number-field label="Width" unit="m" [value]="w.width" [min]="0.2" [step]="0.05" (commit)="editGlazing({ width: $event })" />
@@ -10,12 +10,12 @@
       <app-number-field label="Centre offset" unit="m" [value]="w.offset" [step]="0.05" (commit)="editGlazing({ offset: $event })" />
       <app-number-field label="Panes" [value]="w.panes" [min]="1" [max]="6" [step]="1" [decimals]="0" (commit)="editGlazing({ panes: $event })" />
     </div>
-    <p class="mt-3 text-xs text-slate-400">Drag along the wall or up and down. Offset is measured from the wall centre. Sill height starts at the highest floor under the window.</p>
+    <p class="mt-3 text-xs text-muted">Drag along the wall or up and down. Offset is measured from the wall centre. Sill height starts at the highest floor under the window.</p>
   </section>
   <section class="panel-section">
     <h2 class="panel-title">Closed glazing</h2>
     <app-material-picker [materialId]="w.materialId" (selected)="editGlazing({ materialId: $event })" />
-    <p class="mt-2 text-xs text-slate-400">The entire opening uses this acoustic material. Pane divisions are visual.</p>
+    <p class="mt-2 text-xs text-muted">The entire opening uses this acoustic material. Pane divisions are visual.</p>
   </section>
   <section class="panel-section">
     <button class="btn w-full" (click)="store.deleteSelectedObject()">Delete window</button>
@@ -25,7 +25,7 @@
   <section class="panel-section">
     <h2 class="panel-title">{{ s.title }}</h2>
     @if (s.length !== null) {
-      <p class="text-sm text-slate-300">
+      <p class="text-sm text-ink">
         Length <span class="tabular-nums">{{ s.length.toFixed(2) }} m</span>
         @if (s.angle !== null) {
           · Angle <span class="tabular-nums">{{ s.angle.toFixed(1) }}°</span>
@@ -45,7 +45,7 @@
   }
   @if (panel(); as p) {
     <section class="panel-section">
-      <p class="text-sm text-slate-300">
+      <p class="text-sm text-ink">
         @if (p.count > 1) {
           Panel {{ p.index }} of {{ p.count }} ·
         }
@@ -70,7 +70,7 @@
         [max]="maxTilt"
         (commit)="setTilt($event)"
       />
-      <label class="mt-2 block text-xs text-slate-400">
+      <label class="mt-2 block text-xs text-muted">
         Hinge edge
         <select
           class="input mt-1 w-full"
@@ -84,13 +84,13 @@
     </section>
     <section class="panel-section">
       <div class="grid grid-cols-2 gap-2">
-        <button class="btn" (click)="store.sliceSelectedPanel()">Slice <kbd class="text-xs text-slate-400">S</kbd></button>
+        <button class="btn" (click)="store.sliceSelectedPanel()">Slice <kbd class="text-xs text-muted">S</kbd></button>
         <button class="btn" [disabled]="!p.mergeable" (click)="store.mergeSelectedPanel()"
                 title="Join this panel with the one on the other side of its seam">
           Merge
         </button>
       </div>
-      <p class="mt-2 text-xs text-slate-400">
+      <p class="mt-2 text-xs text-muted">
         Drag the panel up or down to change its height; <kbd>Shift</kbd>+drag to tilt it around its hinge (the far
         edge for a flat panel). <kbd>Alt</kbd>+click it to slice it at that point. Select a panel to see its seams,
         and drag a seam to move it. Where neighbouring panels don't meet, a vertical step fills the gap.
@@ -103,7 +103,7 @@
   @if (s.length !== null) {
     <section class="panel-section">
       <button class="btn w-full" [disabled]="!s.sliceable" (click)="store.sliceSelectedWall()">
-        Slice in middle <kbd class="text-xs text-slate-400">S</kbd>
+        Slice in middle <kbd class="text-xs text-muted">S</kbd>
       </button>
       <div class="mt-2 grid grid-cols-2 gap-2">
         <button class="btn" [disabled]="!s.mergePrevious" (click)="store.mergeSelectedWall('previous')"
@@ -115,7 +115,7 @@
           Merge next
         </button>
       </div>
-      <p class="mt-2 text-xs text-slate-400">
+      <p class="mt-2 text-xs text-muted">
         Drag the wall to move it. Slice it first, then drag one half to make an L, U or T shape.
         <kbd>Alt</kbd>+click the wall to split it at that point. Drag the corner handles to angle walls.
         Push a wall onto another one back to back and both disappear: that's how a notch becomes a column, and how a

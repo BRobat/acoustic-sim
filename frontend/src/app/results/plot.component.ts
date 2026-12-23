@@ -48,7 +48,7 @@ export class PlotComponent {
     if (!series.length) return;
     const tables = series.map((s) => [s.x, s.y] as unknown as uPlot.AlignedData);
     const data = tables.length === 1 ? tables[0] : uPlot.join(tables);
-    const axis = { stroke: '#94a3b8', grid: { stroke: '#1e293b' }, ticks: { stroke: '#334155' }, labelSize: 18 };
+    const axis = { stroke: '#586760', grid: { stroke: '#e4e9e5' }, ticks: { stroke: '#b5c2ba' }, labelSize: 18 };
     this.plot = new uPlot(
       {
         ...this.size(),

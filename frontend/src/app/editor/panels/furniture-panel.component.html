@@ -1,28 +1,28 @@
 @if (group().length > 1) {
   <section class="panel-section">
     <h2 class="panel-title">{{ group().length }} items</h2>
-    <p class="text-xs text-slate-400">Shift+click an item to add it or take it out. Drag any of them to move them together; Alt+drag moves them up and down.</p>
+    <p class="text-xs text-muted">Shift+click an item to add it or take it out. Drag any of them to move them together; Alt+drag moves them up and down.</p>
   </section>
   <section class="panel-section">
     <app-material-picker [materialId]="groupMaterial()" (selected)="setMaterial($event)" />
     @if (mixedMaterials()) {
-      <p class="mt-1 text-xs text-slate-400">The items have different materials; picking one sets it on all of them.</p>
+      <p class="mt-1 text-xs text-muted">The items have different materials; picking one sets it on all of them.</p>
     }
   </section>
   <section class="panel-section">
     <span class="field-label">Turn together</span>
     <div class="grid grid-cols-2 gap-2">
-      <button class="btn" (click)="store.rotateSelectedFurniture(-15)">−15° <kbd class="text-xs text-slate-400">⇧R</kbd></button>
-      <button class="btn" (click)="store.rotateSelectedFurniture(15)">+15° <kbd class="text-xs text-slate-400">R</kbd></button>
+      <button class="btn" (click)="store.rotateSelectedFurniture(-15)">−15° <kbd class="text-xs text-muted">⇧R</kbd></button>
+      <button class="btn" (click)="store.rotateSelectedFurniture(15)">+15° <kbd class="text-xs text-muted">R</kbd></button>
     </div>
     @if (problem(); as p) {
-      <p class="mt-2 rounded bg-red-950/60 px-2 py-1 text-xs text-red-300">{{ p }}</p>
+      <p class="mt-2 rounded bg-red-50 px-2 py-1 text-xs text-red-700">{{ p }}</p>
     }
   </section>
   <section class="panel-section grid grid-cols-2 gap-2">
-    <button class="btn" (click)="store.copySelection()">Copy <kbd class="text-xs text-slate-400">Ctrl+C</kbd></button>
-    <button class="btn" [disabled]="!store.clipboard()" (click)="store.paste()">Paste <kbd class="text-xs text-slate-400">Ctrl+V</kbd></button>
-    <button class="btn col-span-2" (click)="store.deleteSelectedObject()">Delete {{ group().length }} items <kbd class="text-xs text-slate-400">Del</kbd></button>
+    <button class="btn" (click)="store.copySelection()">Copy <kbd class="text-xs text-muted">Ctrl+C</kbd></button>
+    <button class="btn" [disabled]="!store.clipboard()" (click)="store.paste()">Paste <kbd class="text-xs text-muted">Ctrl+V</kbd></button>
+    <button class="btn col-span-2" (click)="store.deleteSelectedObject()">Delete {{ group().length }} items <kbd class="text-xs text-muted">Del</kbd></button>
   </section>
 } @else if (box(); as b) {
   <section class="panel-section">
@@ -41,7 +41,7 @@
     </label>
   </section>
   <section class="panel-section">
-    <p class="mb-2 text-xs text-slate-400">Acoustics use the outlined box and one material for the whole item.</p>
+    <p class="mb-2 text-xs text-muted">Acoustics use the outlined box and one material for the whole item.</p>
     <app-material-picker [materialId]="b.materialId" (selected)="setMaterial($event)" />
   </section>
   <section class="panel-section">
@@ -61,7 +61,7 @@
       <app-number-field label="Rotation" unit="°" [value]="b.yawDeg" [step]="5" (commit)="set({ yawDeg: $event })" />
     </div>
     @if (extent(); as e) {
-      <p class="mt-2 text-xs text-slate-400">
+      <p class="mt-2 text-xs text-muted">
         @if (e.bottom > e.base) {
           Floor at {{ e.base.toFixed(2) }} m; bottom at {{ e.bottom.toFixed(2) }} m, top at {{ e.top.toFixed(2) }} m.
         } @else {
@@ -70,15 +70,15 @@
       </p>
     }
     @if (problem(); as p) {
-      <p class="mt-2 rounded bg-red-950/60 px-2 py-1 text-xs text-red-300">{{ p }}</p>
+      <p class="mt-2 rounded bg-red-50 px-2 py-1 text-xs text-red-700">{{ p }}</p>
     }
-    <p class="mt-2 text-xs text-slate-400">
+    <p class="mt-2 text-xs text-muted">
       Drag to move it; Alt+drag lifts it. R / Shift+R turns it by 15°. Shift+click other items to select several.
     </p>
   </section>
   <section class="panel-section grid grid-cols-2 gap-2">
-    <button class="btn" (click)="store.copySelection()">Copy <kbd class="text-xs text-slate-400">Ctrl+C</kbd></button>
-    <button class="btn" [disabled]="!store.clipboard()" (click)="store.paste()">Paste <kbd class="text-xs text-slate-400">Ctrl+V</kbd></button>
-    <button class="btn col-span-2" (click)="store.deleteSelectedObject()">Delete item <kbd class="text-xs text-slate-400">Del</kbd></button>
+    <button class="btn" (click)="store.copySelection()">Copy <kbd class="text-xs text-muted">Ctrl+C</kbd></button>
+    <button class="btn" [disabled]="!store.clipboard()" (click)="store.paste()">Paste <kbd class="text-xs text-muted">Ctrl+V</kbd></button>
+    <button class="btn col-span-2" (click)="store.deleteSelectedObject()">Delete item <kbd class="text-xs text-muted">Del</kbd></button>
   </section>
 }

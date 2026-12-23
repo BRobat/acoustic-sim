@@ -12,19 +12,19 @@
       </select>
     </label>
     @if (editor.dirty() && !editor.readOnly()) {
-      <p class="mt-2 text-xs text-amber-300">These results are for saved version {{ run.versionNo }}, without your unsaved changes.</p>
+      <p class="mt-2 text-xs text-amber-800">These results are for saved version {{ run.versionNo }}, without your unsaved changes.</p>
     }
     @if (store.waveApproximate()) {
-      <p class="mt-2 text-xs text-amber-300">Wave (FDTD) is approximate: angled walls become a staircase on the wave grid.</p>
+      <p class="mt-2 text-xs text-amber-800">Wave (FDTD) is approximate: angled walls become a staircase on the wave grid.</p>
     }
   } @else {
-    <p class="text-sm text-slate-400">
+    <p class="text-sm text-muted">
       {{ sims.runsLoading() ? 'Loading…' : 'No finished simulation for this version yet.' }}
     </p>
     <button class="btn mt-3 w-full" (click)="editor.mode.set('simulate')">Go to Simulate</button>
   }
   @if (store.error(); as e) {
-    <p class="mt-2 rounded bg-red-950/60 px-2 py-1.5 text-xs text-red-300">
+    <p class="mt-2 rounded bg-red-50 px-2 py-1.5 text-xs text-red-700">
       {{ e }} <button class="underline" (click)="store.retry()">Retry</button>
     </p>
   }
@@ -51,17 +51,17 @@
     </div>
     @for (m of methods; track m) {
       @if (store.results()[m] && store.unavailable(m); as why) {
-        <p class="mt-2 text-xs text-slate-400">{{ why }}</p>
+        <p class="mt-2 text-xs text-muted">{{ why }}</p>
       }
     }
 
     <span class="field-label mt-3">Show</span>
-    <div class="flex rounded-md border border-slate-700 p-0.5">
+    <div class="flex rounded-md border border-line p-0.5">
       @for (s of showModes; track s.id) {
         <button
           class="flex-1 rounded px-2 py-1 text-sm"
           [attr.aria-pressed]="store.show() === s.id"
-          [class]="store.show() === s.id ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+          [class]="store.show() === s.id ? 'bg-accent text-white' : 'text-ink hover:bg-hover'"
           (click)="store.show.set(s.id)"
         >
           {{ s.label }}
@@ -100,9 +100,9 @@
       </button>
     </div>
     @if (store.show() === 'animation') {
-      <p class="mt-2 text-xs text-slate-500">The band applies to the receiver plots; animations are broadband.</p>
+      <p class="mt-2 text-xs text-muted">The band applies to the receiver plots; animations are broadband.</p>
     } @else if (store.metric() === 'sti') {
-      <p class="mt-2 text-xs text-slate-500">STI covers all bands; the band applies to the receiver plots.</p>
+      <p class="mt-2 text-xs text-muted">STI covers all bands; the band applies to the receiver plots.</p>
     }
   </section>
 
@@ -111,7 +111,7 @@
       <div class="mb-3 flex items-center justify-between">
         <h3 class="text-sm font-semibold">Scale{{ unit() ? ' (' + unit() + ')' : '' }}</h3>
         @if (store.heat()[0]; as layer) {
-          <span class="text-xs text-slate-400">{{ layer.grid.heightM }} m above floor</span>
+          <span class="text-xs text-muted">{{ layer.grid.heightM }} m above floor</span>
         }
       </div>
       @if (store.range() && legend().length) {
@@ -121,52 +121,52 @@
             <span class="heat-ramp h-4 flex-1 rounded" [style.background]="gradient(l)"></span>
           </div>
         }
-        <div class="ml-11 flex justify-between text-xs text-slate-300 tabular-nums">
+        <div class="ml-11 flex justify-between text-xs text-ink tabular-nums">
           @for (tick of ticks(); track $index) { <span>{{ tick }}</span> }
         </div>
         @if (legend().length === 2) {
-          <div class="mt-2 flex items-center gap-2 text-xs text-slate-300">
+          <div class="mt-2 flex items-center gap-2 text-xs text-ink">
             <span class="h-3 w-9 rounded" [style.background]="bothColour()"></span>Both high
           </div>
         }
-        <div class="mt-3 flex rounded-md border border-slate-700 p-0.5 text-xs" role="group" aria-label="Heatmap scale">
+        <div class="mt-3 flex rounded-md border border-line p-0.5 text-xs" role="group" aria-label="Heatmap scale">
           @for (focus of [false, true]; track focus) {
             <button class="flex-1 rounded px-2 py-1" [attr.aria-pressed]="store.focusScale() === focus"
-              [class]="store.focusScale() === focus ? 'bg-teal-800 text-white' : 'text-slate-300 hover:bg-slate-800'"
+              [class]="store.focusScale() === focus ? 'bg-accent text-white' : 'text-ink hover:bg-hover'"
               (click)="store.focusScale.set(focus)">{{ focus ? 'Middle 96%' : 'Full range' }}</button>
           }
         </div>
         @if (store.focusScale()) {
-          <p class="mt-1.5 text-xs text-slate-400">
+          <p class="mt-1.5 text-xs text-muted">
             {{ store.range() === store.fullRange() ? 'Full range shown for this distribution.' : 'Outliers use the end colours. Hover for exact cell values.' }}
           </p>
         }
         <label class="mt-3 flex items-center gap-3 text-xs">
           Opacity
-          <input type="range" min="10" max="100" step="5" class="min-w-0 flex-1 accent-teal-500"
+          <input type="range" min="10" max="100" step="5" class="min-w-0 flex-1 accent-accent"
             [value]="round(store.opacity() * 100)" (input)="store.opacity.set($any($event.target).valueAsNumber / 100)" />
           <span class="w-9 text-right tabular-nums">{{ round(store.opacity() * 100) }}%</span>
         </label>
         <div class="mt-3 flex flex-wrap gap-3 text-xs">
           <label class="flex items-center gap-1">
-            <input type="checkbox" class="accent-teal-500" [checked]="store.smooth()" (change)="store.smooth.set($any($event.target).checked)" />
+            <input type="checkbox" class="accent-accent" [checked]="store.smooth()" (change)="store.smooth.set($any($event.target).checked)" />
             Smooth
           </label>
           @if (legend().length === 1 && store.smooth()) {
             <label class="flex items-center gap-1" title="Lines at the three interior scale marks">
-              <input type="checkbox" class="accent-teal-500" [checked]="store.contours()" (change)="store.contours.set($any($event.target).checked)" />
+              <input type="checkbox" class="accent-accent" [checked]="store.contours()" (change)="store.contours.set($any($event.target).checked)" />
               Contours
             </label>
           }
           @if (editor.room().furniture.length) {
             <label class="flex items-center gap-1">
-              <input type="checkbox" class="accent-teal-500" [checked]="store.showFurniture()" (change)="store.showFurniture.set($any($event.target).checked)" />
+              <input type="checkbox" class="accent-accent" [checked]="store.showFurniture()" (change)="store.showFurniture.set($any($event.target).checked)" />
               Furniture
             </label>
           }
         </div>
       } @else {
-        <p class="text-xs text-slate-400">
+        <p class="text-xs text-muted">
           {{ store.loading() || store.layersLoading() ? 'Loading…' : store.range() ? 'Select a method to show its heatmap.' : 'No data for this metric and band.' }}
         </p>
       }
@@ -179,7 +179,7 @@
         </button>
         <input
           type="range"
-          class="min-w-0 flex-1 accent-sky-500"
+          class="min-w-0 flex-1 accent-accent"
           aria-label="Time"
           min="0"
           step="0.1"
@@ -198,7 +198,7 @@
         }
       </div>
       <label class="mt-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" class="accent-sky-500" [checked]="store.showPaths()" (change)="store.showPaths.set($any($event.target).checked)" />
+        <input type="checkbox" class="accent-accent" [checked]="store.showPaths()" (change)="store.showPaths.set($any($event.target).checked)" />
         Show paths
       </label>
     </section>
@@ -212,6 +212,6 @@
         <option value="colour-blind" [selected]="settings.palette() === 'colour-blind'">Orange / blue (colour-blind safe)</option>
       </select>
     </label>
-    <p class="mt-2 text-xs text-slate-400">Click a receiver to see its plots and metrics.</p>
+    <p class="mt-2 text-xs text-muted">Click a receiver to see its plots and metrics.</p>
   </section>
 }

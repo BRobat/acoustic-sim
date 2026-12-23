@@ -1,20 +1,15 @@
 :host {
-  background: #ecebe6;
+  background: var(--color-canvas);
   padding: clamp(8px, 1.2vw, 16px);
   gap: 14px;
   overflow: hidden;
-  --color-slate-900: #111e2a;
-  --color-slate-800: #172a38;
-  --color-sky-600: #175c50;
-  --color-sky-500: #218372;
-  --color-sky-400: #72d6bd;
 }
 aside {
   width: min(342px, 36vw);
   border: none;
   border-radius: 18px;
-  box-shadow: 0 14px 40px #2223;
-  scrollbar-color: #425563 transparent;
+  box-shadow: 0 14px 40px #49392615;
+  scrollbar-color: #b5c2ba transparent;
 }
 .hints {
   left: 50%;
