@@ -44,6 +44,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Authentication:Google:ClientSecret", "test-secret");
         builder.UseSetting("Blob:Root", BlobRoot);
         builder.UseSetting("Worker:PollIntervalMs", "50");
+        builder.UseSetting("Worker:WaveBackend", "Cpu");
         // Small animations keep the result blobs tiny.
         builder.UseSetting("Animation:MaxSeconds", "0.01");
         builder.UseSetting("Animation:RayPaths", "10");

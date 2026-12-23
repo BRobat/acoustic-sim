@@ -17,6 +17,7 @@ public sealed class SimulationWorker(
     IServiceScopeFactory scopes,
     IOptions<WorkerOptions> options,
     SolverThroughput throughput,
+    WaveExecution wave,
     TimeProvider clock,
     ILogger<SimulationWorker> log) : BackgroundService
 {
@@ -39,7 +40,7 @@ public sealed class SimulationWorker(
         await Task.WhenAll(loops);
     }
 
-    /// <summary>Takes about two seconds, before the first job, so a running simulation can't distort it.</summary>
+    /// <summary>Calibrate before the first job, so a running simulation can't distort it.</summary>
     private async Task MeasureSpeedAsync(CancellationToken stoppingToken)
     {
         try
@@ -48,7 +49,8 @@ public sealed class SimulationWorker(
                 () =>
                 {
                     throughput.RayReflectionsPerSecond = RayBenchmark.ReflectionsPerSecond(stoppingToken);
-                    throughput.CellUpdatesPerSecond = FdtdBenchmark.CellUpdatesPerSecond(stoppingToken);
+                    throughput.CellUpdatesPerSecond = wave.Calibrate(stoppingToken);
+                    throughput.WaveExecution = wave;
                 },
                 stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             log.LogInformation("Solver speed: {Reflections:0} M ray reflections/s, {Cells:0} M FDTD cell updates/s",

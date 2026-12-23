@@ -25,20 +25,17 @@ namespace Acoustics.Solvers.Wave;
 /// by area / (faces · Δ²): the staircase then absorbs like the real surface. For a surface on cell faces the factor is 1.
 /// </para>
 /// </summary>
-internal sealed class FdtdSimulation
+internal class FdtdLayout
 {
-    private readonly float[] _p, _ux, _uy, _uz;
-    private readonly int[] _lo, _hi;           // [x·nz + z]: the lowest and highest air cell + 1 (gaps possible)
+    protected readonly int[] _lo, _hi;           // [x·nz + z]: the lowest and highest air cell + 1 (gaps possible)
     // The air segments of a column: _segFirst[c] … _segFirst[c + 1], each _segLo ≤ y < _segHi, bottom to top.
-    private readonly int[] _segFirst, _segLo, _segHi;
-    private readonly int[] _floor;             // [x·nz + z]: the floor's cell (lo, unless a box stands there)
+    protected readonly int[] _segFirst, _segLo, _segHi;
+    protected readonly int[] _floor;             // [x·nz + z]: the floor's cell (lo, unless a box stands there)
     // The pressure update of a column in runs of cells with the same boundary admittance: runs _runFirst[c] … _runFirst[c + 1].
-    private readonly int[] _runFirst, _runY0, _runY1;
-    private readonly float[] _runKeep, _runFlow;
-    private readonly float _lambda;
-    private readonly int _first, _strideZ, _strideX;
-    private readonly (int From, int To)[] _chunks; // x ranges, the units of parallel work
-    private readonly int _threads;
+    protected readonly int[] _runFirst, _runY0, _runY1;
+    protected readonly float[] _runKeep, _runFlow;
+    protected readonly float _lambda;
+    protected readonly int _first, _strideZ, _strideX;
 
     public FdtdGrid Grid { get; }
     public double OriginX { get; }
@@ -51,8 +48,10 @@ internal sealed class FdtdSimulation
     /// <summary>For tests: how many boundary faces each surface got.</summary>
     internal IReadOnlyList<int> FacesPerSurface { get; }
 
+    public static long FieldLength(FdtdGrid g) => (g.Ny / 16L + 1) * 16 * g.Nz * (g.Nx + 2L) + 32;
+
     /// <param name="xi">Wall admittance ξ = ρc/Z per surface, in the order of <see cref="RoomModel.Surfaces"/>.</param>
-    public FdtdSimulation(RoomGeometry g, RoomModel room, FdtdGrid grid, IReadOnlyList<double> xi)
+    public FdtdLayout(RoomGeometry g, RoomModel room, FdtdGrid grid, IReadOnlyList<double> xi)
     {
         Grid = grid;
         (OriginX, OriginZ) = (g.Vertices.Min(v => v.X), g.Vertices.Min(v => v.Z));
@@ -61,13 +60,12 @@ internal sealed class FdtdSimulation
 
         // At least one unused element between columns: it stays 0 and acts as the closed face below the next column.
         _strideZ = (ny / 16 + 1) * 16;
-        long needed = (long)_strideZ * nz * (nx + 2) + 32;
+        long needed = FieldLength(grid);
         if (needed > Array.MaxLength)
             throw new InvalidOperationException($"The wave grid is too large ({grid.Cells:N0} cells); lower the FDTD frequency.");
-        int length = (int)needed;
+        Length = (int)needed;
         _strideX = _strideZ * nz;
         _first = _strideX + 16; // one empty plane in front, so x−1 and z−1 always exist
-        (_p, _ux, _uy, _uz) = (new float[length], new float[length], new float[length], new float[length]);
 
         // A cell is air when its centre is inside the plan, between the floor and the ceiling above that point, and
         // not inside a box.
@@ -99,10 +97,6 @@ internal sealed class FdtdSimulation
 
         (_runFirst, _runY0, _runY1, _runKeep, _runFlow, double area, int[] counts) = Boundaries(room, xi);
         (BoundaryAdmittanceArea, FacesPerSurface) = (area, counts);
-
-        _threads = SolverThreads.Count(nx);
-        int chunks = Math.Min(nx, _threads * 4); // more chunks than threads: fast cores take more of them
-        _chunks = Enumerable.Range(0, chunks).Select(i => ((int)((long)nx * i / chunks), (int)((long)nx * (i + 1) / chunks))).ToArray();
     }
 
     /// <summary>
@@ -215,7 +209,72 @@ internal sealed class FdtdSimulation
     /// <summary>Index of a cell in the field arrays.</summary>
     public int Index(int x, int y, int z) => _first + x * _strideX + z * _strideZ + y;
 
-    private int Column(int x, int z) => x * Grid.Nz + z;
+    protected int Column(int x, int z) => x * Grid.Nz + z;
+
+    public int Length { get; }
+    public int First => _first;
+    public int StrideX => _strideX;
+    public int StrideZ => _strideZ;
+    public float Lambda => _lambda;
+
+    public void FillCoefficients(Span<(float Keep, float Flow)> coefficients)
+    {
+        for (int c = 0; c < _runFirst.Length - 1; c++)
+            for (int r = _runFirst[c]; r < _runFirst[c + 1]; r++)
+                coefficients.Slice(_first + c * _strideZ + _runY0[r], _runY1[r] - _runY0[r])
+                    .Fill((_runKeep[r], _runFlow[r]));
+    }
+
+    private (float Keep, float Flow) Coefficients(float beta)
+    {
+        float half = _lambda * beta / 2;
+        return ((1 - half) / (1 + half), _lambda / (1 + half));
+    }
+}
+
+internal sealed class FdtdSimulation : FdtdLayout, IFdtdKernel
+{
+    private readonly float[] _p, _ux, _uy, _uz;
+    private readonly (int From, int To)[] _chunks; // x ranges, the units of parallel work
+    private readonly int _threads;
+    private bool _used;
+
+    public FdtdSimulation(RoomGeometry g, RoomModel room, FdtdGrid grid, IReadOnlyList<double> xi)
+        : base(g, room, grid, xi)
+    {
+        (_p, _ux, _uy, _uz) = (new float[Length], new float[Length], new float[Length], new float[Length]);
+        int nx = grid.Nx;
+        _threads = SolverThreads.Count(nx);
+        int chunks = Math.Min(nx, _threads * 4); // more chunks than threads: fast cores take more of them
+        _chunks = Enumerable.Range(0, chunks).Select(i => ((int)((long)nx * i / chunks), (int)((long)nx * (i + 1) / chunks))).ToArray();
+    }
+
+    public FdtdLayout Layout => this;
+    public void Dispose() { }
+
+    public void Simulate(WaveRecording recording, CancellationToken ct)
+    {
+        if (_used)
+        {
+            Array.Clear(_p);
+            Array.Clear(_ux);
+            Array.Clear(_uy);
+            Array.Clear(_uz);
+        }
+        _used = true;
+        var source = recording.Source;
+        Run(recording.Steps, n => source.Before(this, n), n =>
+        {
+            source.After(this, n);
+            recording.Record(n, this);
+        }, ct);
+    }
+
+    internal Span<float> Field(int index) => index switch
+    {
+        0 => _p, 1 => _ux, 2 => _uy, 3 => _uz,
+        _ => throw new ArgumentOutOfRangeException(nameof(index))
+    };
 
     public ReadOnlySpan<float> Pressure => _p;
     public void AddPressure(int index, float value) => _p[index] += value;
@@ -361,9 +420,4 @@ internal sealed class FdtdSimulation
 
     private float Outflow(int i) => _ux[i] - _ux[i - _strideX] + (_uz[i] - _uz[i - _strideZ]) + (_uy[i] - _uy[i - 1]);
 
-    private (float Keep, float Flow) Coefficients(float beta)
-    {
-        float half = _lambda * beta / 2;
-        return ((1 - half) / (1 + half), _lambda / (1 + half));
-    }
 }

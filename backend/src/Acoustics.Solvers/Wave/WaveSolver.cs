@@ -11,10 +11,12 @@ namespace Acoustics.Solvers.Wave;
 
 /// <summary>
 /// The wave method (spec §7.4): one FDTD run per source; results of several sources add as energy.
-/// Contains the sources, the recording and the calibration; the time stepping itself is in <see cref="FdtdSimulation"/>.
+/// Contains the sources, the recording and the calibration; the time stepping itself is in <see cref="IFdtdKernel"/>.
 /// </summary>
-public sealed class WaveSolver : ISolver
+public sealed class WaveSolver(WaveExecution execution) : ISolver
 {
+    public WaveSolver() : this(new WaveExecution(WaveBackend.Cpu)) { }
+
     private const double EchogramBinS = ResultBuilder.EchogramBinS;
 
     /// <summary>f_valid is "about 1000 Hz" for f_grid = 1500 (exactly 975), and the 1 kHz band should count as valid then.</summary>
@@ -26,6 +28,12 @@ public sealed class WaveSolver : ISolver
 
     public SimulationOutput Run(SimulationInput input, IProgress<SolverProgress> progress, CancellationToken ct)
     {
+        return execution.Run(input, metal => Solve(input, progress, ct, metal), ct);
+    }
+
+    private SimulationOutput Solve(SimulationInput input, IProgress<SolverProgress> progress, CancellationToken ct, bool metal)
+    {
+        ct.ThrowIfCancellationRequested();
         var (g, room, s) = (input.Geometry, input.Room, input.Settings);
         progress.Report(new SolverProgress(0.01, "voxelizing"));
         var grid = FdtdGrid.For(g, s.FdtdGridMaxHz);
@@ -49,39 +57,35 @@ public sealed class WaveSolver : ISolver
         var irs = g.Receivers.Select(_ => new double[(int)Math.Ceiling(s.IrLengthS / grid.Dt)]).ToArray();
         var slice = new SliceRecorder(g, grid, s, pulse);
 
+        using IFdtdKernel kernel = metal
+            ? new MetalKernel(new FdtdLayout(g, room, grid, xi))
+            : new FdtdSimulation(g, room, grid, xi);
+        var sim = kernel.Layout;
+        var receivers = g.Receivers.Select(r => Stencil.At(sim, r.Position)).ToArray();
+        var cellIndex = cells.Select(x => Stencil.Nearest(sim, x.Position)).ToArray();
         for (int i = 0; i < g.Sources.Count; i++)
         {
             var source = g.Sources[i];
-            var sim = new FdtdSimulation(g, room, grid, xi);
             var power = SourcePower.BandPowersWatts(source.Level);
             // Free field at 1 m: p² = ρc·W/4π. The pulse recordings are scaled to 1 there.
             var scale = power.Select(w => ResultBuilder.RhoC * w / (4 * Math.PI)).ToArray();
             double amplitude = Math.Sqrt(scale.Sum());
 
             var injector = new Injector(sim, source, pulse);
-            var receivers = g.Receivers.Select(r => Stencil.At(sim, r.Position)).ToArray();
             var recordings = receivers.Select(_ => new float[steps]).ToArray();
-            var cellIndex = cells.Select(x => Stencil.Nearest(sim, x.Position)).ToArray();
             var receiverBands = new BandRecorder(receiverBuffer, receivers.Length, pulse, every * grid.Dt, valid, scale);
             var cellBands = new BandRecorder(cellBuffer, cells.Count, pulse, every * grid.Dt, valid, scale);
 
             int report = Math.Max(1, steps / 200);
-            sim.Run(steps, injector.Before, n =>
+            kernel.Simulate(new WaveRecording(steps, injector, receivers, recordings, every, cellIndex,
+                receiverBands, cellBands, slice, amplitude, n =>
             {
-                injector.After(n);
-                for (int r = 0; r < receivers.Length; r++) recordings[r][n] = receivers[r].Read(sim);
-                if ((n + 1) % every == 0)
-                {
-                    receiverBands.Add(r => recordings[r][n]);
-                    cellBands.Add(k => sim.Pressure[cellIndex[k]]);
-                }
-                slice.Record(sim, n, amplitude);
                 if (n % report == 0)
                 {
                     double done = (double)n / steps;
                     progress.Report(new SolverProgress(0.02 + 0.93 * (i + done) / g.Sources.Count, $"time stepping {100 * (i + done) / g.Sources.Count:0}%"));
                 }
-            }, ct);
+            }), ct);
             receiverBands.Finish();
             cellBands.Finish();
 
@@ -135,10 +139,10 @@ internal sealed class Stencil
 {
     private readonly List<(int Index, float Weight)> _points = [];
 
-    public static Stencil At(FdtdSimulation sim, Vec3 position) => new(sim, position, axis: -1);
+    public static Stencil At(FdtdLayout sim, Vec3 position) => new(sim, position, axis: -1);
 
     /// <param name="axis">−1: pressure points (cell centres). 0, 1, 2: velocity faces, half a cell further along x, y or z.</param>
-    public Stencil(FdtdSimulation sim, Vec3 position, int axis)
+    public Stencil(FdtdLayout sim, Vec3 position, int axis)
     {
         double dx = sim.Grid.Dx;
         double fx = (position.X - sim.OriginX) / dx - (axis == 0 ? 1 : 0.5);
@@ -165,7 +169,7 @@ internal sealed class Stencil
     /// The cell containing <paramref name="p"/>. Next to an angled wall or a slope that cell's centre can be outside the
     /// room (it never gets any sound), so the nearest air cell around it is used instead.
     /// </summary>
-    public static int Nearest(FdtdSimulation sim, Vec3 p)
+    public static int Nearest(FdtdLayout sim, Vec3 p)
     {
         double dx = sim.Grid.Dx;
         double fx = (p.X - sim.OriginX) / dx, fy = (p.Y - sim.OriginY) / dx, fz = (p.Z - sim.OriginZ) / dx;
@@ -186,6 +190,8 @@ internal sealed class Stencil
             }
         return sim.Index(bestX, bestY, bestZ);
     }
+
+    public void CopyTo(Span<(int, float)> destination) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_points).CopyTo(destination);
 
     public float Read(FdtdSimulation sim)
     {
@@ -211,13 +217,13 @@ internal sealed class Stencil
 /// </summary>
 internal sealed class Injector
 {
-    private readonly FdtdSimulation _sim;
+    private readonly FdtdLayout _sim;
     private readonly Pulse _pulse;
     private readonly Stencil _monopole;
     private readonly (Stencil Faces, int Axis, double Strength)[] _dipole = [];
     private readonly double _strength = 1;
 
-    public Injector(FdtdSimulation sim, SoundSource source, Pulse pulse)
+    public Injector(FdtdLayout sim, SoundSource source, Pulse pulse)
     {
         (_sim, _pulse, _monopole) = (sim, pulse, Stencil.At(sim, source.Position));
         if (source.Pattern != SourcePattern.Cardioid) return;
@@ -227,13 +233,22 @@ internal sealed class Injector
     }
 
     // Velocities live at whole steps ± ½, so their source is sampled at n; the pressure source in between, at n + ½.
-    public void Before(int n)
+    public bool Directional => _dipole.Length > 0;
+    public void WriteStencils(Span<(int, float)> points)
     {
-        foreach (var (faces, axis, strength) in _dipole)
-            faces.AddVelocity(_sim, axis, (float)(strength * _pulse.At(n * _sim.Grid.Dt)));
+        _monopole.CopyTo(points);
+        foreach (var (faces, axis, _) in _dipole) faces.CopyTo(points[((axis + 1) * 8)..]);
     }
 
-    public void After(int n) => _monopole.AddPressure(_sim, (float)(_strength * _pulse.At((n + 0.5) * _sim.Grid.Dt)));
+    public float Pressure(int n) => (float)(_strength * _pulse.At((n + 0.5) * _sim.Grid.Dt));
+    public float Velocity(int n, int axis) => Directional ? (float)(_dipole[axis].Strength * _pulse.At(n * _sim.Grid.Dt)) : 0;
+
+    public void Before(FdtdSimulation sim, int n)
+    {
+        foreach (var (faces, axis, _) in _dipole) faces.AddVelocity(sim, axis, Velocity(n, axis));
+    }
+
+    public void After(FdtdSimulation sim, int n) => _monopole.AddPressure(sim, Pressure(n));
 }
 
 /// <summary>
@@ -260,11 +275,31 @@ internal sealed class SliceRecorder
         _values = new float[checked(_frames * _nx * _nz)];
     }
 
-    /// <summary>Called after every step n; stores the frames whose time falls on it. Several sources add up.</summary>
-    public void Record(FdtdSimulation sim, int n, double amplitude)
+    public int Pixels => _nx * _nz;
+    public int Width => _nx;
+    public int Factor => _factor;
+
+    public (int Start, int End) Frames(int n)
     {
         double interval = _anim.FrameIntervalMs / 1000, from = (n + 0.5) * _grid.Dt - _centre, to = from + _grid.Dt;
-        for (int f = Math.Max(0, (int)Math.Ceiling(from / interval)); f < _frames && f * interval < to; f++)
+        int start = Math.Max(0, (int)Math.Ceiling(from / interval)), end = start;
+        while (end < _frames && end * interval < to) end++;
+        return (start, end);
+    }
+
+    public int SampleIndex(FdtdLayout sim, int x, int z)
+    {
+        int y = Math.Min(sim.FloorCell(x, z) + _dy, sim.Range(x, z).Hi - 1);
+        return sim.IsAir(x, y, z) ? sim.Index(x, y, z) : 0;
+    }
+
+    public void Add(int f, int pixel, float sum, double amplitude) =>
+        _values[f * Pixels + pixel] += (float)(sum / (_factor * _factor) * amplitude * _toPascal);
+
+    public void Record(FdtdSimulation sim, int n, double amplitude)
+    {
+        var (start, end) = Frames(n);
+        for (int f = start; f < end; f++)
             for (int k = 0; k < _nz; k++)
                 for (int i = 0; i < _nx; i++)
                 {
@@ -272,12 +307,8 @@ internal sealed class SliceRecorder
                     float sum = 0;
                     for (int x = i * _factor; x < Math.Min((i + 1) * _factor, _grid.Nx); x++)
                         for (int z = k * _factor; z < Math.Min((k + 1) * _factor, _grid.Nz); z++)
-                        {
-                            // The slice is the heatmap height above the floor; inside a box it stays 0.
-                            int y = Math.Min(sim.FloorCell(x, z) + _dy, sim.Range(x, z).Hi - 1);
-                            if (sim.IsAir(x, y, z)) sum += sim.Pressure[sim.Index(x, y, z)];
-                        }
-                    _values[(f * _nz + k) * _nx + i] += (float)(sum / (_factor * _factor) * amplitude * _toPascal);
+                            sum += sim.Pressure[SampleIndex(sim, x, z)];
+                    Add(f, k * _nx + i, sum, amplitude);
                 }
     }
 

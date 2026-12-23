@@ -56,7 +56,10 @@ builder.Services.AddHostedService<SimulationWorker>();
 builder.Services.AddHostedService<ResultCleanupService>();
 // One solver per method, looked up by key.
 builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Geometric, new GeometricSolver());
-builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Wave, new WaveSolver());
+builder.Services.AddSingleton(sp => new WaveExecution(
+    sp.GetRequiredService<IOptions<WorkerOptions>>().Value.WaveBackend,
+    message => sp.GetRequiredService<ILogger<WaveExecution>>().LogInformation("{WaveMessage}", message)));
+builder.Services.AddKeyedSingleton<ISolver>(SimulationMethod.Wave, (sp, _) => new WaveSolver(sp.GetRequiredService<WaveExecution>()));
 
 builder.Services.AddSignalR().AddJsonProtocol(o =>
     o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter())); // "Running", not 1

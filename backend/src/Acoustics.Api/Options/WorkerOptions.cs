@@ -1,3 +1,4 @@
+using Acoustics.Solvers.Wave;
 using System.ComponentModel.DataAnnotations;
 
 namespace Acoustics.Api.Options;
@@ -7,6 +8,7 @@ public sealed class WorkerOptions
 {
     public const string Section = "Worker";
 
+    [EnumDataType(typeof(WaveBackend))] public WaveBackend WaveBackend { get; init; } = WaveBackend.Auto;
     public bool Enabled { get; init; } = true;
     [Range(1, 64)] public int Concurrency { get; init; } = 1;
     [Range(50, 60_000)] public int PollIntervalMs { get; init; } = 1000;

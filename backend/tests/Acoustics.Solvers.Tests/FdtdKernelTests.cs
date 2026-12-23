@@ -31,8 +31,27 @@ public sealed class FdtdKernelTests
         return e / 2;
     }
 
-    internal static void Steps(FdtdSimulation sim, int n, Action<int>? after = null) =>
-        sim.Run(n, _ => { }, after ?? (_ => { }), CancellationToken.None);
+    internal static void Steps(FdtdSimulation sim, int n, Action<int>? after = null)
+    {
+        if (!MetalTests.Enabled)
+        {
+            sim.Run(n, _ => { }, after ?? (_ => { }), CancellationToken.None);
+            return;
+        }
+
+        // Reuse the CPU fixtures and energy checks with Metal doing all of the stepping.
+        using var gpu = new MetalKernel(sim);
+        for (int i = 0; i < 4; i++) sim.Field(i).CopyTo(gpu.Field(i));
+        if (after == null) gpu.Advance(n, default);
+        else
+            for (int j = 0; j < n; j++)
+            {
+                gpu.Advance(1, default);
+                gpu.Field(0).CopyTo(sim.Field(0));
+                after(j);
+            }
+        for (int i = 0; i < 4; i++) gpu.Field(i).CopyTo(sim.Field(i));
+    }
 
     [Theory]
     [InlineData(new double[] { 0, 0, 6, 0, 6, 4, 0, 4 })]                   // box: every wall on cell faces

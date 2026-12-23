@@ -30,7 +30,9 @@ public sealed class WaveSolverTests
         return new SimulationInput(g, room, s);
     }
 
-    private static SimulationOutput Solve(SimulationInput input) => new WaveSolver().Run(input, new Progress<SolverProgress>(), CancellationToken.None);
+    private static WaveSolver Solver() => MetalTests.Enabled ? new(new WaveExecution(WaveBackend.Metal)) : new();
+
+    private static SimulationOutput Solve(SimulationInput input) => Solver().Run(input, new Progress<SolverProgress>(), CancellationToken.None);
 
     private static float[] Floats(SimulationOutput o, string name) =>
         MemoryMarshal.Cast<byte, float>(o.Blobs.Single(b => b.Name == name).Data).ToArray();
@@ -212,7 +214,7 @@ public sealed class WaveSolverTests
         var g = Room([(0, 0), (6, 0), (6, 4), (0, 4)], 3, 0.1, new Vec3(1.5, 1.2, 2), new Vec3(4, 1.2, 2));
         using var cts = new CancellationTokenSource(500);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        Assert.ThrowsAny<OperationCanceledException>(() => new WaveSolver().Run(Input(g, 0.1, 0, 1500, 4), new Progress<SolverProgress>(), cts.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => Solver().Run(Input(g, 0.1, 0, 1500, 4), new Progress<SolverProgress>(), cts.Token));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed}");
     }
 }

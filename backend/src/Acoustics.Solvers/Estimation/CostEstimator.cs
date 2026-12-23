@@ -11,6 +11,7 @@ namespace Acoustics.Solvers.Estimation;
 /// </summary>
 public sealed class SolverThroughput
 {
+    public WaveExecution? WaveExecution { get; set; }
     public double CellUpdatesPerSecond { get; set; } = 1.5e9;
     public double RayReflectionsPerSecond { get; set; } = 2e7;
 }
@@ -60,8 +61,9 @@ public static class CostEstimator
         var pulse = new Pulse(grid, s.FdtdGridMaxHz, Air.SpeedOfSound(g.Environment.TemperatureC));
         long steps = (long)Math.Ceiling((s.IrLengthS + BandRecorder.ExtraSeconds(pulse)) / grid.Dt);
         int sources = Math.Max(1, g.Sources.Count); // one FDTD run per source
-        double seconds = (double)grid.Cells * steps * sources / throughput.CellUpdatesPerSecond;
-        return new WaveCost(grid.Dx, grid.Cells, grid.Cells * BytesPerCell / 1e6, steps, seconds, grid.ValidUpToHz(s.FdtdGridMaxHz),
+        var prediction = throughput.WaveExecution?.Predict(grid);
+        double seconds = (double)grid.Cells * steps * sources / (prediction?.Rate ?? throughput.CellUpdatesPerSecond);
+        return new WaveCost(grid.Dx, grid.Cells, (prediction?.Metal == true ? WaveExecution.FieldBytes(grid) : grid.Cells * BytesPerCell) / 1e6, steps, seconds, grid.ValidUpToHz(s.FdtdGridMaxHz),
             RoomShape.IsStaircased(g));
     }
 
